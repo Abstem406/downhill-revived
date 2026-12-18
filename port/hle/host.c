@@ -1946,3 +1946,17 @@ void host_service_language_name(int index, uint32_t out, int size)
     snprintf((char *)GUEST(out), (size_t)size, "%s", lang_language_name(index));
 }
 void host_service_language_set(int index) { lang_language_select(index); }
+
+volatile float host_post_saturation = 1.0f, host_post_contrast = 1.0f, host_post_vignette;
+volatile float host_post_deband, host_post_fxaa, host_post_sunrays, host_post_colour;
+void host_service_post(float saturation, float contrast, float vignette, float deband,
+                       float fxaa, float sunrays, float colour_preset)
+{
+    host_post_saturation = saturation;
+    host_post_contrast = contrast;
+    host_post_vignette = vignette;
+    host_post_deband = deband;
+    host_post_fxaa = fxaa;
+    host_post_sunrays = sunrays;
+    host_post_colour = colour_preset;
+}

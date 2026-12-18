@@ -603,7 +603,8 @@ fn native_convert(@builtin(global_invocation_id) tid: vec3<u32>) {
 // (source: its uv rectangle, a movie's rows only) down to a small texture, then present_fill draws
 // that over the whole window, the content's rectangle scaled to cover it (cover, window pixels),
 // before present_pixel draws the sharp picture in the middle.
-struct Present { rect: vec4<f32>, cover: vec4<f32>, source: vec4<f32>, effects: vec4<f32>, }
+struct Present { rect: vec4<f32>, cover: vec4<f32>, source: vec4<f32>, effects: vec4<f32>,
+                  post: vec4<f32>, post2: vec4<f32>, }
 @group(0) @binding(0) var<uniform> present: Present;
 @group(1) @binding(0) var present_source: texture_2d<f32>;
 @group(1) @binding(1) var present_sampler: sampler;
@@ -612,18 +613,28 @@ struct Present { rect: vec4<f32>, cover: vec4<f32>, source: vec4<f32>, effects: 
 const FILL_SIZE: vec2<f32> = vec2<f32>(64.0, 48.0);
 const FILL_SHADE: f32 = 0.45;
 
+fn luma(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.299, 0.587, 0.114)); }
+
 @fragment
 fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let uv = (position.xy - present.rect.xy) / present.rect.zw;
-    // effects: x unsharp amount, y sharp-centre scale, z motion-blur speed (source UV), w bloom.
+    let resolution = vec2<f32>(textureDimensions(present_source));
+    let texel = 1.0 / resolution;
+    let aspect = present.rect.z / max(present.rect.w, 1.0);
+    // effects: x unsharp amount, y sharp-centre scale, z motion-blur speed, w bloom.
+    // post: x saturation, y contrast, z vignette, w deband.
+    // post2: x FXAA (0/1/2), y sun rays (0/1/2), z colour preset (0/1/2), w reserved.
     let sharpen = present.effects.x;
     let focus = clamp(present.effects.y, 0.5, 1.5);
     let speed = present.effects.z;
     let bloom = present.effects.w;
+    let postv = present.post;
+    let post2 = present.post2;
     let centre = vec2<f32>(0.5, 0.52);
+    let left_bar = (1.0 - smoothstep(0.06, 0.13, uv.x)) * smoothstep(0.42, 0.50, uv.y);
+    let right_gauge = smoothstep(0.80, 0.87, uv.x) * smoothstep(0.64, 0.71, uv.y);
     var colour: vec3<f32>;
     if (speed > 0.0) {
-        let aspect = present.rect.z / max(present.rect.w, 1.0);
         let rel = uv - centre;
         let radius = length(rel * vec2<f32>(aspect, 1.0));
         // The rider's capsule (head to rear wheel), in height units: keep the character sharp.
@@ -633,13 +644,7 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
         let pa = p - a;
         let h = clamp(pa.y / ba.y, 0.0, 1.0);
         let rider = 1.0 - smoothstep(0.095 * focus, 0.150 * focus, length(pa - ba * h));
-        // The HUD's own rectangles: the left progress bar and the bottom-right gauge. Other
-        // on-screen text is part of the picture and blurs with it (a sharp rectangle around it
-        // looked worse than the blur).
-        let left_bar = (1.0 - smoothstep(0.06, 0.13, uv.x)) * smoothstep(0.42, 0.50, uv.y);
-        let right_gauge = smoothstep(0.80, 0.87, uv.x) * smoothstep(0.64, 0.71, uv.y);
         let keep = max(max(left_bar, right_gauge), rider);
-        // A wider focus keeps a wider circle around the centre clear; a narrow one blurs closer in.
         let core = smoothstep(0.02 * focus, 0.32 * focus, radius);
         var d = rel * speed * 3.0 * core * (1.0 - keep);
         let dlen = length(d);
@@ -653,7 +658,6 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
     } else {
         colour = textureSampleLevel(present_source, present_sampler, uv, 0.0).rgb;
     }
-    let texel = 1.0 / vec2<f32>(textureDimensions(present_source));
     if (sharpen > 0.0) {
         let n = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, -texel.y), 0.0).rgb;
         let s = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, texel.y), 0.0).rgb;
@@ -663,15 +667,70 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
     }
     if (bloom > 0.0) {
         var glow = vec3<f32>(0.0);
-        for (var i = 0; i < 8; i = i + 1) {
-            let angle = f32(i) * 0.7853982;
+        for (var i = 0; i < 12; i = i + 1) {
+            let angle = f32(i) * 0.5235988;
             let dir = vec2<f32>(cos(angle), sin(angle));
             let near = textureSampleLevel(present_source, present_sampler, uv + dir * texel * 3.0, 0.0).rgb;
-            let far = textureSampleLevel(present_source, present_sampler, uv + dir * texel * 9.0, 0.0).rgb;
-            glow = glow + max(near - vec3<f32>(0.82), vec3<f32>(0.0));
-            glow = glow + max(far - vec3<f32>(0.82), vec3<f32>(0.0));
+            let far = textureSampleLevel(present_source, present_sampler, uv + dir * texel * 10.0, 0.0).rgb;
+            glow = glow + max(near - vec3<f32>(0.78), vec3<f32>(0.0));
+            glow = glow + max(far - vec3<f32>(0.78), vec3<f32>(0.0));
         }
-        colour = colour + glow * (bloom * 0.10);
+        colour = colour + glow * (bloom * 0.075);
+    }
+    // Sun shafts: the brightest patch of sky, then a few samples back along the ray to each pixel.
+    if (post2.y > 0.0) {
+        var best = 0.0;
+        var sun_uv = vec2<f32>(0.5, 0.15);
+        for (var gy = 0; gy < 3; gy = gy + 1) {
+            for (var gx = 0; gx < 4; gx = gx + 1) {
+                let p = vec2<f32>(0.12 + f32(gx) * 0.253, 0.05 + f32(gy) * 0.16);
+                let l = luma(textureSampleLevel(present_source, present_sampler, p, 0.0).rgb);
+                if (l > best) { best = l; sun_uv = p; }
+            }
+        }
+        if (best > 0.70) {
+            let dir = uv - sun_uv;
+            var shaft = vec3<f32>(0.0);
+            for (var i = 1; i <= 6; i = i + 1) {
+                let p = sun_uv + dir * (f32(i) / 6.0);
+                shaft = shaft + max(textureSampleLevel(present_source, present_sampler, p, 0.0).rgb - vec3<f32>(0.72), vec3<f32>(0.0));
+            }
+            colour = colour + shaft * (post2.y * 0.06);
+        }
+    }
+    // Colour: the preset first, then the player's saturation and contrast.
+    let preset = i32(post2.z + 0.5);
+    var sat = postv.x;
+    var con = postv.y;
+    var temp = 0.0;
+    if (preset == 1) { sat = sat * 1.12; con = con * 1.06; temp = 0.04; }
+    else if (preset == 2) { sat = sat * 0.95; con = con * 1.12; temp = -0.03; }
+    let grey = luma(colour);
+    colour = mix(vec3<f32>(grey), colour, sat);
+    colour = (colour - vec3<f32>(0.5)) * con + vec3<f32>(0.5);
+    colour = colour + vec3<f32>(temp, 0.0, -temp);
+    // FXAA: a light edge-aware blend from the source's neighbours.
+    if (post2.x > 0.5) {
+        let n = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, -texel.y), 0.0).rgb;
+        let s = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, texel.y), 0.0).rgb;
+        let e = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(texel.x, 0.0), 0.0).rgb;
+        let w = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(-texel.x, 0.0), 0.0).rgb;
+        let lc = luma(colour);
+        let edge = abs(luma(n) + luma(s) - 2.0 * lc) + abs(luma(e) + luma(w) - 2.0 * lc);
+        let amount = select(0.35, 0.6, post2.x > 1.5);
+        if (edge > 0.08) { colour = mix(colour, (n + s + e + w) * 0.25, amount); }
+    }
+    // Vignette: the slider's base, growing with the same speed as the radial blur.
+    if (postv.z > 0.0) {
+        let speed01 = clamp(speed / 0.03, 0.0, 1.0);
+        let v = postv.z * (0.35 + 0.65 * speed01);
+        let d = length((uv - vec2<f32>(0.5, 0.5)) * vec2<f32>(aspect, 1.0));
+        let hud = max(left_bar, right_gauge);
+        colour = colour * (1.0 - v * smoothstep(0.35, 0.75, d) * (1.0 - hud * 0.75) * 0.6);
+    }
+    if (postv.w > 0.0) {
+        let n = fract(sin(dot(uv * resolution, vec2<f32>(12.9898, 78.233))) * 43758.5453);
+        colour = colour + (vec3<f32>(n) - vec3<f32>(0.5)) * (postv.w / 255.0);
     }
     return vec4<f32>(clamp(colour, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

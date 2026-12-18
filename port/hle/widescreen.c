@@ -178,6 +178,33 @@ static int effect_percent(const char *name, int fallback, int lo, int hi)
     if (n < lo) n = lo; else if (n > hi) n = hi;
     return n;
 }
+/* A named choice: off/0, low/1, high/2 (natural/vivid/cinematic use 0/1/2 too). */
+static int effect_choice(const char *name, int fallback, int max)
+{
+    const char *v = getenv(name);
+    if (!v || !*v) return fallback;
+    if (!strcmp(v, "off") || !strcmp(v, "Off")) return 0;
+    if (!strcmp(v, "low") || !strcmp(v, "Low")) return 1;
+    if (!strcmp(v, "high") || !strcmp(v, "High")) return 2;
+    if (!strcmp(v, "natural") || !strcmp(v, "Natural")) return 0;
+    if (!strcmp(v, "vivid") || !strcmp(v, "Vivid")) return 1;
+    if (!strcmp(v, "cinematic") || !strcmp(v, "Cinematic")) return 2;
+    int n = atoi(v);
+    return n < 0 ? 0 : n > max ? max : n;
+}
+static void post_effects(float speed)
+{
+    float saturation = effect_percent("DHD_SATURATION", 100, 50, 150) / 100.0f;
+    float contrast = effect_percent("DHD_CONTRAST", 100, 50, 150) / 100.0f;
+    float vignette = effect_percent("DHD_VIGNETTE", 0, 0, 100) / 100.0f;
+    float deband = (float)effect_choice("DHD_DEBAND", 0, 1);
+    float fxaa = (float)effect_choice("DHD_FXAA", 0, 2);
+    float sunrays = (float)effect_choice("DHD_SUNRAYS", 0, 2);
+    float colour = (float)effect_choice("DHD_COLOR", 0, 2);
+    host_service_post(saturation, contrast, vignette, deband, fxaa, sunrays, colour);
+    (void)speed;
+}
+
 /* A pointer the game keeps in PS2 RAM at its host address (the port maps RAM at PS2_RAM_BASE). */
 static int motion_ram_pointer(uint32_t p)
 {
@@ -197,6 +224,7 @@ static void motion_blur_field(void)
         motion_pos_valid = 0;
         motion_speed = 0;
         host_service_effects(0, focus, sharpen, bloom);
+        post_effects(0);
         return;
     }
     /* Read the rider only while riding: in the menus those pointers go stale. */
@@ -208,6 +236,7 @@ static void motion_blur_field(void)
         motion_pos_valid = 0;
         motion_speed = 0;
         host_service_effects(0, focus, sharpen, bloom);
+        post_effects(0);
         return;
     }
     float px = rp[0], py = rp[1], pz = rp[2];
@@ -226,6 +255,7 @@ static void motion_blur_field(void)
     if (limit > 0.050f) limit = 0.050f;
     if (speed > limit) speed = limit;
     host_service_effects(speed, focus, sharpen, bloom);
+    post_effects(speed);
 }
 
 void host_widescreen_vsync(void)

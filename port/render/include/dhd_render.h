@@ -252,6 +252,8 @@ typedef struct DhdrPresentRect {
                                         darkened (widescreen's 4:3 pictures, finding 140) */
     float sharpen, focus;            /* unsharp amount 0..1; sharp centre 0.5..1.5 */
     float speed, bloom;              /* motion blur in source UV (0: off); bloom 0..1 */
+    float post[4];                   /* saturation, contrast, vignette, deband (0/1) */
+    float post2[4];                  /* fxaa 0/1/2, sun rays 0/1/2, colour preset, reserved */
 } DhdrPresentRect;
 enum { DHDR_NATIVE_DUAL = 1, DHDR_NATIVE_POINT_FILTER = 2 };   /* create: DUAL = may use dual-source
                                                                   blending; options: POINT_FILTER */

@@ -27,14 +27,21 @@ derecho = Triangle y central = R3 mientras se conduce.
 
 ## Desenfoque y efectos de imagen
 
-En `OPTIONS` → `PC SETTINGS` → `GRAPHICS` → `EFECTOS` hay cuatro ajustes que se cambian con izquierda/derecha:
+En `OPTIONS` → `PC SETTINGS` → `GRAPHICS` → `EFECTOS` están todos los efectos, opcionales:
 
 | Ajuste | Rango | Qué hace |
 |---|---|---|
-| `DESENFOQUE DE MOVIMIENTO` | 0–200 % | Intensidad del desenfoque radial por velocidad (140 % por defecto). |
-| `ZONA NÍTIDA` | 50–150 % | Tamaño del centro que queda limpio; más alto = más zona nítida. |
-| `NITIDEZ` | 0–100 % | Realce de bordes (unsharp mask); 0 = desactivado. |
-| `BRILLO` | 0–100 % | Resplandor sobre luces y efectos brillantes (sol, chispas, lens flares). |
+| `DESENFOQUE DE MOVIMIENTO` | 0–200 % | Desenfoque radial por velocidad (140 % por defecto). |
+| `ZONA NÍTIDA` | 50–150 % | Tamaño del centro que queda limpio. |
+| `NITIDEZ` | 0–100 % | Realce de bordes; 0 = desactivado. |
+| `BRILLO` | 0–100 % | Resplandor sobre sol, chispas, lens flares y sangre. |
+| `SUAVIZADO DE BORDES` | Off / Bajo / Alto | FXAA para vallas, árboles, chispas y textos. |
+| `COLOR` | Natural / Vívido / Cine | Corrección de color por preset. |
+| `SATURACION` | 50–150 % | Saturación del color. |
+| `CONTRASTE` | 50–150 % | Contraste del color. |
+| `VIÑETA` | 0–100 % | Oscurece los bordes; crece suavemente con la velocidad y respeta el HUD. |
+| `RAYOS DE SOL` | Off / Bajo / Alto | Rayos de luz desde la zona más brillante del cielo. |
+| `DEBANDING` | Off / On | Dithering para quitar bandas en cielos y sombras. |
 
 El desenfoque solo depende de la velocidad real de la bici: girar la cámara con las teclas
 de dirección no lo cambia. El piloto, el HUD, los menús y la pausa se mantienen nítidos.

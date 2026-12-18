@@ -391,3 +391,10 @@ int host_service_language_count(void);
 void host_service_language_name(int index, uint32_t out, int size);
 int host_service_language_current(void);
 void host_service_language_set(int index);
+
+/* The present pass's image effects: saturation and contrast (1 = neutral), vignette 0..1,
+   deband 0/1, FXAA 0/1/2, sun rays 0/1/2, colour preset 0/1/2. */
+void host_service_post(float saturation, float contrast, float vignette, float deband,
+                       float fxaa, float sunrays, float colour_preset);
+extern volatile float host_post_saturation, host_post_contrast, host_post_vignette, host_post_deband;
+extern volatile float host_post_fxaa, host_post_sunrays, host_post_colour;

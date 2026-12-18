@@ -652,7 +652,7 @@ EFFECTS	EFECTOS
 Dead Zone:	ZONA MUERTA:
 Resolution, window and picture	RESOLUCIÓN, VENTANA E IMAGEN
 Movies, pads, textures, frame rate	PELÍCULAS, MANDOS, TEXTURAS, FPS
-Motion blur, sharpness and bloom	DESENFOQUE, NITIDEZ Y BRILLO
+Motion blur, sharpness and bloom	DESENFOQUE, COLOR, BRILLO, AA Y MÁS
 Touch controls	CONTROLES TÁCTILES
 Back to the PC settings	VOLVER A AJUSTES DEL PC
 BOTTLE3	BOTELLA3
@@ -736,3 +736,13 @@ Career Placement and	PUESTO EN CARRERA Y
 Checkpoint Bonus	BONUS DE CONTROL
 Pro Sponsors Unlocked	PATROCINADORES PRO DESBLOQUEADOS
 YOU ADVANCE TO THE NEXT RACE	PASAS A LA SIGUIENTE CARRERA
+Antialiasing:	SUAVIZADO DE BORDES:
+Color:	COLOR:
+Saturation:	SATURACIÓN:
+Contrast:	CONTRASTE:
+Vignette:	VIÑETA:
+Sun rays:	RAYOS DE SOL:
+Debanding:	ANTIBANDAS:
+Natural	NATURAL
+Vivid	VIVIDO
+Cinematic	CINE
