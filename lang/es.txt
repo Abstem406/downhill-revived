@@ -779,16 +779,16 @@ Can't read the disc image: choose it again	NO SE PUEDE LEER LA IMAGEN: ELÍGELA 
 This disc's game files aren't the USA disc's	LOS ARCHIVOS DE ESTE DISCO NO SON LOS DE USA
 Dynamic:	DINÁMICO:
 Weather:	CLIMA:
-Radial blur that grows with the bike's speed; the rider and HUD stay sharp.	Desenfoque radial según la velocidad; piloto y HUD nítidos.
+Radial blur that grows with the bike's speed; the rider and HUD stay sharp.	Desenfoque radial según la velocidad.
 Size of the sharp centre of the blur.	Tamaño del centro nítido.
 Edge sharpening; 0 turns it off.	Realce de bordes; 0 lo apaga.
 Glow around the sun, lights and sparks.	Resplandor del sol, luces y chispas.
-FXAA smooths the edges of fences, trees and text.	Suaviza bordes de vallas, árboles y textos.
+FXAA smooths the edges of fences, trees and text.	Suaviza bordes de vallas y textos.
 Natural, Vivid or Cinematic colour.	Color Natural, Vívido o Cine.
 Colour intensity.	Intensidad del color.
 Light and dark contrast.	Contraste de luces y sombras.
-Darkens the corners; it grows with speed and keeps the HUD clear.	Oscurece las esquinas; crece con la velocidad.
-Light rays from the sun when it is on screen.	Rayos de luz cuando el sol está en pantalla.
-Removes colour bands from the sky and shadows.	Quita las bandas de color del cielo y las sombras.
-Saturation and contrast also grow with speed; off keeps them static.	Saturación y contraste también suben con la velocidad.
-Rain or snow on screen when the track's weather is active.	Lluvia o nieve en pantalla con el clima del circuito.
+Darkens the corners; it grows with speed and keeps the HUD clear.	Oscurece las esquinas con la velocidad.
+Light rays from the sun when it is on screen.	Rayos de luz cuando el sol se ve.
+Removes colour bands from the sky and shadows.	Quita las bandas del cielo y las sombras.
+Saturation and contrast also grow with speed; off keeps them static.	Saturación y contraste suben con la velocidad.
+Rain or snow on screen when the track's weather is active.	Lluvia o nieve con el clima del circuito.
