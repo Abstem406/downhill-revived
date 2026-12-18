@@ -12,12 +12,121 @@
 
 static HostFile iso = HOST_FILE_NONE;
 
+/* ---- a dumped disc folder (DHD_DISC_DIR, port/tools/dump_disc.py): disc.map maps LSN runs to
+   ordinary files, so the game plays without an .iso. DHD_ISO, when also set, is ignored. ---- */
+typedef struct { uint32_t lsn, bytes; char *path; } DiscExtent;
+static DiscExtent *extents;
+static int extent_count;
+static char disc_dir[HOST_PATH_MAX];
+static HostFile extent_file = HOST_FILE_NONE;
+static int extent_open = -1;
+static int disc_mode = -1;  /* -1 not decided, 0 the ISO, 1 the folder */
+
+static int folder_init(void)
+{
+    const char *dir = host_getenv("DHD_DISC_DIR");
+    if (!dir || !*dir) return 0;
+    snprintf(disc_dir, sizeof disc_dir, "%s", dir);
+    char path[HOST_PATH_MAX];
+    snprintf(path, sizeof path, "%s/disc.map", dir);
+    HostFile m = host_file_open(path, HOST_FILE_READ);
+    if (m == HOST_FILE_NONE) {
+        hle_log("cdvd: %s isn't there; the dump's folder has no disc.map\n", path);
+        exit(2);
+    }
+    uint64_t size = host_file_size(m);
+    char *text = malloc((size_t)size + 1);
+    if (!text || host_file_read(m, text, (size_t)size) != (int64_t)size) {
+        hle_log("cdvd: %s can't be read\n", path);
+        exit(2);
+    }
+    text[size] = 0;
+    host_file_close(m);
+    int cap = 1024;
+    extents = malloc(sizeof *extents * (size_t)cap);
+    char *line = text;
+    while (line && *line) {
+        char *next = strchr(line, '\n');
+        if (next) *next++ = 0;
+        char *tab1 = strchr(line, '\t');
+        char *tab2 = tab1 ? strchr(tab1 + 1, '\t') : NULL;
+        if (tab1 && tab2) {
+            *tab1 = 0, *tab2 = 0;
+            if (extent_count == cap) {
+                cap *= 2;
+                extents = realloc(extents, sizeof *extents * (size_t)cap);
+            }
+            extents[extent_count].lsn = (uint32_t)strtoul(line, NULL, 10);
+            extents[extent_count].bytes = (uint32_t)strtoul(tab1 + 1, NULL, 10);
+            extents[extent_count].path = tab2 + 1;
+            extent_count++;
+        }
+        line = next;
+    }
+    /* extents stay sorted by lsn: the dump writes them that way */
+    hle_log("cdvd: disc folder %s (%d extents)\n", disc_dir, extent_count);
+    return 1;
+}
+
+static int extent_at(uint64_t pos, uint32_t *off, uint64_t *avail)
+{
+    int lo = 0, hi = extent_count - 1, best = -1;
+    while (lo <= hi) {
+        int mid = (lo + hi) / 2;
+        uint64_t start = (uint64_t)extents[mid].lsn * SECTOR;
+        if (start <= pos) {
+            best = mid, lo = mid + 1;
+        } else
+            hi = mid - 1;
+    }
+    if (best < 0) return -1;
+    uint64_t start = (uint64_t)extents[best].lsn * SECTOR;
+    if (pos - start >= extents[best].bytes) return -1;
+    *off = (uint32_t)(pos - start);
+    *avail = extents[best].bytes - *off;
+    return best;
+}
+
+static int folder_read(uint32_t lsn, uint32_t count, void *dst)
+{
+    uint64_t pos = (uint64_t)lsn * SECTOR, left = (uint64_t)SECTOR * count;
+    uint8_t *out = dst;
+    graphics_settle();  /* the OS writes dst: no guarded pages */
+    while (left) {
+        uint32_t off;
+        uint64_t n;
+        int i = extent_at(pos, &off, &n);
+        if (i < 0) {  /* not in the dump (system area, padding, or a dropped file): zeros */
+            memset(out, 0, (size_t)left);
+            return 1;
+        }
+        if (n > left) n = left;
+        if (i != extent_open) {
+            if (extent_file != HOST_FILE_NONE) host_file_close(extent_file);
+            char path[HOST_PATH_MAX];
+            snprintf(path, sizeof path, "%s/%s", disc_dir, extents[i].path);
+            extent_file = host_file_open(path, HOST_FILE_READ);
+            extent_open = i;
+        }
+        if (extent_file == HOST_FILE_NONE || host_file_seek(extent_file, off) != 0 ||
+            host_file_read(extent_file, out, (size_t)n) != (int64_t)n) {
+            memset(out, 0, (size_t)n);
+        }
+        pos += n, out += n, left -= n;
+    }
+    return 1;
+}
+
 static int read_sectors(uint32_t lsn, uint32_t count, void *dst)
 {
+    if (disc_mode < 0) disc_mode = folder_init() ? 1 : 0;
+    if (disc_mode)
+        return folder_read(lsn, count, dst);
     if (iso == HOST_FILE_NONE) {
         const char *path = host_getenv("DHD_ISO");
         if (!path || (iso = host_file_open(path, HOST_FILE_READ)) == HOST_FILE_NONE) {
-            hle_log("cdvd: set DHD_ISO to the path of your Downhill Domination (USA) disc image\n");
+            hle_log("cdvd: set DHD_ISO to the path of your Downhill Domination (USA) disc image, "
+                    "or DHD_DISC_DIR to a dumped disc folder\n");
             exit(2);
         }
     }

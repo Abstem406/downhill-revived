@@ -276,6 +276,31 @@ static void start_iso_check(void)
     const char *path = getenv("DHD_ISO");
     char cache[HOST_PATH_MAX];
     if (iso_state) return;
+    const char *dir = getenv("DHD_DISC_DIR");  /* a dumped disc folder: its files.sha256, or none */
+    if (dir && *dir) {
+        char p[HOST_PATH_MAX], hex[65] = {0};
+        snprintf(p, sizeof p, "%s/files.sha256", dir);
+        HostFile f = host_file_open(p, HOST_FILE_READ);
+        if (f != HOST_FILE_NONE) {
+            char text[96] = {0};
+            int64_t n = host_file_read(f, text, sizeof text - 1);
+            host_file_close(f);
+            if (n > 0) {
+                int i = 0;
+                while (i < 64 && text[i] && text[i] != '\n' && text[i] != '\r') i++;
+                if (i == 64) memcpy(hex, text, 64);
+            }
+        }
+        if (strlen(hex) == 64) {
+            snprintf(iso_hash, sizeof iso_hash, "%s", hex);
+            iso_state = 2;
+            log_iso("from the dump's files.sha256", "");
+            return;
+        }
+        hle_log("online menu: the dumped disc folder has no files.sha256: the online check is skipped\n");
+        set_state(&iso_state, 3);
+        return;
+    }
     if (given && strlen(given) == 64) {
         snprintf(iso_hash, sizeof iso_hash, "%s", given);
         iso_state = 2;

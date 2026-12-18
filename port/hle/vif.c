@@ -238,6 +238,95 @@ static void capture_representative(unsigned addr, unsigned top, unsigned itop)
 
 #endif
 
+/* DHD_VU1_DUMP=<dir>: study harness for the level mesh format; off by default.
+   Per MSCAL/MSCALF draw it writes:
+     <dir>/vu1-<n>.bin   16-byte header (program address, top, itop, pad) + 16 KB of VU1 data memory
+     <dir>/vif-<n>.bin   the raw VIF word stream since the previous draw (the UNPACK payloads the
+                         game uploaded: positions/normals/colours exactly as the disc holds them)
+   DHD_VU1_DUMP_MAX caps the files written; DHD_VU1_DUMP_FROM=<field> starts recording at that vsync. */
+#define REC_MAX (1u << 20)
+static uint32_t rec_buf[REC_MAX];
+static size_t rec_n;
+static int rec_on = -1, rec_n_dump;
+static char dump_dir[512];
+static unsigned long long dump_from;
+static unsigned long long dump_cap = 2000;
+
+static void dump_init(void)
+{
+    if (rec_on >= 0) return;
+    const char *d = getenv("DHD_VU1_DUMP");
+    if (!d || !*d) { rec_on = 0; return; }
+    snprintf(dump_dir, sizeof dump_dir, "%s", d);
+    const char *c = getenv("DHD_VU1_DUMP_MAX");
+    if (c && strtoull(c, NULL, 10) > 0) dump_cap = strtoull(c, NULL, 10);
+    const char *f = getenv("DHD_VU1_DUMP_FROM");
+    if (f) dump_from = strtoull(f, NULL, 10);
+    rec_on = 1;
+}
+
+/* Terrain/mesh packets start with a 1-vector V1-32 count then the matching V3-32
+   position array (the leaf chunks); dedupe them so a whole race fits on disk. */
+static int mesh_packet(void)
+{
+    uint32_t n;
+    if (rec_n < 8 || rec_buf[3] != 0x600100B4u) return 0;
+    n = rec_buf[4];
+    if ((rec_buf[5] >> 24) != 0x68 || ((rec_buf[5] >> 16) & 0xFF) != (n & 0xFF)) return 0;
+    return n >= 12;
+}
+
+static uint64_t seen_keys[1u << 19];
+static int mesh_only = -1;
+static void chain_dump(void)
+{
+    extern uint64_t kernel_vsync_count;
+    if (rec_on <= 0 || !rec_n) return;
+    if (kernel_vsync_count < dump_from) { rec_n = 0; return; }
+    if (mesh_only < 0) mesh_only = getenv("DHD_VU1_MESH_ONLY") != NULL;
+    if (mesh_only && !mesh_packet()) { rec_n = 0; return; }
+    if (mesh_only) {
+        uint64_t h = 1469598103934665603ull;
+        for (size_t k = 0; k < rec_n; k++) h = (h ^ rec_buf[k]) * 1099511628211ull;
+        if (!h) h = 1;
+        size_t at = (size_t)(h >> 20) & ((1u << 19) - 1);
+        for (size_t probes = 0; probes < (1u << 19); probes++) {
+            if (!seen_keys[at]) { seen_keys[at] = h; break; }
+            if (seen_keys[at] == h) { rec_n = 0; return; }
+            at = (at + 1) & ((1u << 19) - 1);
+        }
+    }
+    if (rec_n_dump >= (int)dump_cap) { rec_n = 0; return; }
+    char path[600];
+    snprintf(path, sizeof path, "%s/vif-%05d.bin", dump_dir, rec_n_dump++);
+    FILE *f = fopen(path, "wb");
+    if (f) { fwrite(rec_buf, 4, rec_n, f); fclose(f); }
+    rec_n = 0;
+}
+
+static void vu1_dump(uint32_t addr, uint32_t top, uint32_t itop)
+{
+    static int n = -1;
+    extern uint64_t kernel_vsync_count;
+    dump_init();
+    if (rec_on <= 0) return;
+    {
+        static int mem_off = -1;
+        if (mem_off < 0) { const char *m = getenv("DHD_VU1_DUMP_MEM"); mem_off = m && *m == '0'; }
+        if (mem_off) return;
+    }
+    if (n < 0) n = 0;
+    if ((unsigned)n >= dump_cap || kernel_vsync_count < dump_from) return;
+    char path[600];
+    snprintf(path, sizeof path, "%s/vu1-%05d.bin", dump_dir, n++);
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    uint32_t hdr[4] = { addr, top, itop, 0 };
+    fwrite(hdr, sizeof hdr, 1, f);
+    fwrite(data_mem(1), 0x4000, 1, f);
+    fclose(f);
+}
+
 static void run_micro(Vif *v, uint32_t addr)
 {
 #if !defined(_WIN64) && !defined(__x86_64__) && !defined(__aarch64__)
@@ -696,6 +785,8 @@ static uint32_t command(Vif *v, uint32_t code)
         v->tpc = imm;
 #if !defined(DHD_VIF0_ONLY)
         if (v->unit) graphics_provenance.program = imm * 8u;
+        vu1_dump(imm * 8u, v->top, v->itop);
+        if (v->unit) chain_dump();
 #endif
         run_micro(v, imm * 8u);
         return 0;
@@ -727,14 +818,22 @@ void vif_feed(int unit, const uint32_t *words, uint32_t n)
 #endif
     Vif *v = &vif[unit];
     uint32_t i = 0;
+    dump_init();
     while (i < n) {
         uint32_t cmd, take;
         if (v->need == 0) {
+            if (rec_on > 0 && unit && rec_n < REC_MAX) rec_buf[rec_n++] = words[i];
             v->need = command(v, words[i++]);
             continue;
         }
         cmd = v->code >> 24 & 0x7F;
         take = n - i < v->need ? n - i : v->need;
+        if (rec_on > 0 && unit) {
+            size_t k = take;
+            if (rec_n + k > REC_MAX) k = REC_MAX - rec_n;
+            memcpy(rec_buf + rec_n, words + i, k * 4);
+            rec_n += k;
+        }
         if (cmd == MPG) {
             uint8_t *m = micro(unit);
             uint32_t size = unit ? 0x4000 : 0x1000, k;

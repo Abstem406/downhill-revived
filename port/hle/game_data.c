@@ -63,6 +63,42 @@ const char *game_data_read(const char *path, uint8_t **elf)
     static char why[256];
     static uint8_t sector[SECTOR];
     if (elf) *elf = NULL;
+
+    /* A dumped disc folder (port/tools/dump_disc.py) holds the program file on its own. */
+    const char *dir = host_getenv("DHD_DISC_DIR");
+    if (dir && *dir) {
+        char p[HOST_PATH_MAX];
+        snprintf(p, sizeof p, "%s/" GAME_ELF, dir);
+        HostFile f = host_file_open(p, HOST_FILE_READ);
+        if (f == HOST_FILE_NONE) return "The dump has no " GAME_ELF ", the game's program and data.";
+        uint64_t size = host_file_size(f);
+        uint8_t *data = NULL;
+        const char *problem = NULL;
+        uint8_t digest[20];
+        if (size != GAME_ELF_SIZE) {
+            snprintf(why, sizeof why, "Its " GAME_ELF " (the game's program and data) is %llu bytes, not the original "
+                     "%u: the dump is changed, or from another release of the game.",
+                     (unsigned long long)size, GAME_ELF_SIZE);
+            problem = why;
+        } else if (!(data = malloc(GAME_ELF_SIZE)) ||
+                   host_file_read(f, data, GAME_ELF_SIZE) != (int64_t)GAME_ELF_SIZE) {
+            problem = "Its " GAME_ELF " can't be read: the dump is cut short or damaged.";
+        } else {
+            sha1(data, GAME_ELF_SIZE, digest);
+            if (memcmp(digest, game_elf_sha1, sizeof digest))
+                problem = "Its " GAME_ELF " (the game's program and data) isn't the original one: the dump "
+                          "is changed or damaged, or from another release of the game.";
+        }
+        host_file_close(f);
+        if (problem) {
+            free(data);
+            return problem;
+        }
+        if (elf) *elf = data;
+        else free(data);
+        return NULL;
+    }
+
     HostFile f = host_file_open(path, HOST_FILE_READ);
     if (f == HOST_FILE_NONE) return "The file can't be opened.";
     const char *problem = NULL;
@@ -119,7 +155,8 @@ done:
 
 int game_data_load(void)
 {
-    const char *path = host_getenv("DHD_ISO");
+    const char *dir = host_getenv("DHD_DISC_DIR");
+    const char *path = dir && *dir ? dir : host_getenv("DHD_ISO");
     uint8_t *elf = NULL;
     const char *problem = path ? game_data_read(path, &elf) : "No disc image is chosen (DHD_ISO).";
     if (!problem) {

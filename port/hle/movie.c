@@ -495,7 +495,18 @@ void host_service_movie_prepare(void) { movie_close(); started=0; }
 
 void host_service_movie_start(uint32_t address,uint32_t lsn,uint32_t size,int audio,int found)
 {
-    const char *name=GUEST(address), *iso=getenv("DHD_ISO");
+    const char *name=GUEST(address), *iso=getenv("DHD_ISO"), *dir=getenv("DHD_DISC_DIR");
+    if (dir && *dir) {  /* a dumped disc folder: the movie is a plain file, no LSN */
+        char path[HOST_PATH_MAX];
+        snprintf(path, sizeof path, "%s/%s", dir, name);
+        for (char *p = path + strlen(dir) + 1; *p; p++) {
+            if (*p == '\\') *p = '/';
+            else if (*p >= 'a' && *p <= 'z') *p += 'A' - 'a';
+        }
+        if (movie_open(path, 0, size, audio, name))
+            hle_log("movie: %s (%u bytes, sound %s)\n",name,size,audio ? "on" : "off");
+        return;
+    }
     if (!iso || !found) { hle_log("movie: %s isn't on the disc, skipped\n",name); return; }
     if (movie_open(iso,lsn,size,audio,name))
         hle_log("movie: %s (%u bytes, sound %s)\n",name,size,audio ? "on" : "off");

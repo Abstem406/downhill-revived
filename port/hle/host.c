@@ -1328,6 +1328,16 @@ int host_disc_ready(void)
 {
     static const char title[] = "Downhill Revived";
     static char why[512], message[1536];
+    const char *folder = getenv("DHD_DISC_DIR");
+    if (folder && *folder) {
+        const char *problem = game_data_read(folder, NULL);
+        if (!problem) return 0;
+        snprintf(message, sizeof message, "The dumped disc folder can't be used:\n%s\n%s\n\n"
+                 "Dump the disc again with port/tools/dump_disc.py from your own Downhill Domination "
+                 "(USA) disc image (SCUS-97177).", folder, problem);
+        host_error_box(title, message);
+        return 1;
+    }
     if (iso_from_environment) return 0;
     const char *iso = getenv("DHD_ISO");
     const char *problem = iso ? disc_problem(iso, why, sizeof why) : NULL;
