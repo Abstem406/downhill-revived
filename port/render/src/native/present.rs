@@ -156,7 +156,7 @@ fn scissor(cut: [i32; 4], w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
 
 /// native.wgsl's `Present` (rect, cover, source; each x, y, width, height), effects
 /// (sharpen, focus, speed, bloom), post (saturation, contrast, vignette, deband), post2
-/// (fxaa, sun rays, colour preset, reserved) and post3 (dynamic, weather, strength, time),
+/// (fxaa, sun rays, colour preset, reserved) and post3 (reserved, vignette speed),
 /// little-endian f32.
 fn uniform_bytes(rects: [[f32; 4]; 7]) -> [u8; UNIFORM_BYTES] {
     let mut bytes = [0u8; UNIFORM_BYTES];

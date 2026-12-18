@@ -269,7 +269,7 @@ static int native_present_draw(Native *n, DhdrSurface *surface, unsigned w, unsi
     r.bloom = host_effect_bloom;
     extern volatile float host_post_saturation, host_post_contrast, host_post_vignette, host_post_deband;
     extern volatile float host_post_fxaa, host_post_sunrays, host_post_colour;
-    extern volatile float host_post_dynamic, host_post_weather, host_post_weather_strength, host_post_time;
+    extern volatile float host_post_vignette_speed;
     r.post[0] = host_post_saturation;
     r.post[1] = host_post_contrast;
     r.post[2] = host_post_vignette;
@@ -278,10 +278,10 @@ static int native_present_draw(Native *n, DhdrSurface *surface, unsigned w, unsi
     r.post2[1] = host_post_sunrays;
     r.post2[2] = host_post_colour;
     r.post2[3] = 0.0f;
-    r.post3[0] = host_post_dynamic;
-    r.post3[1] = host_post_weather;
-    r.post3[2] = host_post_weather_strength;
-    r.post3[3] = host_post_time;
+    r.post3[0] = 0.0f;
+    r.post3[1] = 0.0f;
+    r.post3[2] = 0.0f;
+    r.post3[3] = host_post_vignette_speed;
     int drawn = dhdr_native_present(n->r, surface, &r);
     if (drawn < 0) {
         n->present_failed = 1;

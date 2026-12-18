@@ -33,22 +33,12 @@ En `OPCIONES` → `REVIVED SETTINGS` → `GRÁFICOS` → `EFECTOS` están todos 
 |---|---|---|
 | `DESENFOQUE DE MOVIMIENTO` | 0–200 % | Desenfoque radial por velocidad (140 % por defecto). |
 | `ZONA NÍTIDA` | 50–150 % | Tamaño del centro que queda limpio. |
-| `NITIDEZ` | 0–100 % | Realce de bordes; 0 = desactivado. |
-| `BLOOM` | 0–100 % | Resplandor sobre sol, chispas, luces y sangre (30 % por defecto). |
-| `SUAVIZADO DE BORDES` | Off / Bajo / Alto | FXAA para vallas, árboles, chispas y textos (Alto por defecto). |
-| `COLOR` | Natural / Vívido / Cine | Corrección de color por preset. |
-| `SATURACIÓN` | 50–150 % | Saturación del color. |
-| `CONTRASTE` | 50–150 % | Contraste del color. |
-| `VIÑETA` | 0–100 % | Oscurece las esquinas; crece con la velocidad y respeta el HUD (35 % por defecto). |
-| `RAYOS DE SOL` | Off / Bajo / Alto | Rayos de luz desde el sol cuando está en pantalla (Bajo por defecto). |
-| `ANTIBANDAS` | Off / On | Dithering para quitar bandas en cielos y sombras (On por defecto). |
-| `DINÁMICO` | Off / On | Saturación y contraste también crecen con la velocidad (On por defecto); Off los deja estáticos. |
-| `CLIMA` | Off / On | Lluvia o nieve en pantalla cuando el circuito tiene clima activo (On por defecto). |
+| `VIÑETA` | 0–200 % | Oscurece las esquinas según la velocidad (70 % por defecto). |
 
-El desenfoque, la viñeta y, con `DINÁMICO`, la saturación y el contraste dependen de la velocidad
-real de la bici: girar la cámara con las teclas de dirección no los cambia. El piloto, el HUD, los
-menús y la pausa se mantienen nítidos. La nitidez, el color y el bloom también se aplican en menús.
-La línea de ayuda bajo la lista explica el efecto seleccionado.
+El desenfoque y la viñeta solo dependen de la velocidad real de la bici: girar la cámara con las
+teclas de dirección no los cambia. La viñeta crece de forma suave con la velocidad, desaparece
+cuando la bici está parada y no oscurece el HUD. El piloto, el HUD, los menús y la pausa se
+mantienen nítidos.
 
 ## Preset WASD + ratón (el que está activo)
 

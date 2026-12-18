@@ -155,12 +155,11 @@ void host_widescreen_init(void)
    keep -111, which leaves the corner past the left side up to 5.9:1 (more than the 4:1 cap). Further
    along the line the vertex crosses the camera's plane (between -111 and -116) and the panel is
    drawn mirrored across the picture, over the rider, from about 2:1 on (finding 154). */
-/* Speed blur (v1) and the present pass's other effects: the rider's world position (the view's
-   rider at D_0037EA60 + 0x2B4, that rider's body at +0x792C and the position at the body's +0x10)
-   is sampled once a field. Only the rider's translation counts: turning the view does not change
-   the effect. DHD_MOTION_BLUR (0..200%), DHD_MOTION_FOCUS (50..150%), DHD_SHARPEN and DHD_BLOOM
-   (0..100%) are read each field, so a menu change applies at once. Menus and the pause leave the
-   blur at zero but keep sharpening and bloom. */
+/* Speed blur and its vignette: the rider's world position (the view's rider at D_0037EA60 + 0x2B4,
+   that rider's body at +0x792C and the position at the body's +0x10) is sampled once a field. Only
+   the rider's translation counts: turning the view does not change the effect. DHD_MOTION_BLUR
+   (0..200%), DHD_MOTION_FOCUS (50..150%) and DHD_VIGNETTE (0..200%) are read each field, so a menu
+   change applies at once. Menus and the pause leave both at zero. */
 static float motion_px, motion_py, motion_pz, motion_speed;
 static int motion_pos_valid;
 /* A percentage setting; the old Off/Low/Medium/High words still work. */
@@ -178,62 +177,11 @@ static int effect_percent(const char *name, int fallback, int lo, int hi)
     if (n < lo) n = lo; else if (n > hi) n = hi;
     return n;
 }
-/* A named choice: off/0, low/1, high/2 (natural/vivid/cinematic use 0/1/2 too). */
-static int effect_choice(const char *name, int fallback, int max)
+static void post_effects(float vignette_speed)
 {
-    const char *v = getenv(name);
-    if (!v || !*v) return fallback;
-    if (!strcmp(v, "off") || !strcmp(v, "Off")) return 0;
-    if (!strcmp(v, "low") || !strcmp(v, "Low")) return 1;
-    if (!strcmp(v, "high") || !strcmp(v, "High")) return 2;
-    if (!strcmp(v, "natural") || !strcmp(v, "Natural")) return 0;
-    if (!strcmp(v, "vivid") || !strcmp(v, "Vivid")) return 1;
-    if (!strcmp(v, "cinematic") || !strcmp(v, "Cinematic")) return 2;
-    int n = atoi(v);
-    return n < 0 ? 0 : n > max ? max : n;
-}
-/* The game's weather (func_001D4E80's D_004C26C0): the strongest player's score and kind,
-   0 none, 1 rain, 2 snow, only while riding in a race's running phases. */
-static void weather_state(float *kind, float *strength)
-{
-    *kind = 0;
-    *strength = 0;
-    if (effect_choice("DHD_WEATHER", 1, 1) <= 0) return;
-    const char *test = getenv("DHD_WEATHER_TEST");
-    if (test && *test) {
-        *kind = (float)(atoi(test) == 2 ? 2 : 1);
-        *strength = 1.0f;
-        return;
-    }
-    int riding = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x29E290) != 0;
-    int phase = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x43F348);
-    if (!riding || phase < 2 || phase > 3) return;
-    if (*(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x4B29BC) == 0) return;
-    const volatile float *score = (const volatile float *)(uintptr_t)(PS2_RAM_BASE + 0x4C26C0 + 0xD0);
-    const volatile int *kinds = (const volatile int *)(uintptr_t)(PS2_RAM_BASE + 0x4C26C0 + 0xE0);
-    float best = 0;
-    int k = 0;
-    for (int i = 0; i < 4; i++)
-        if (score[i] > best) { best = score[i]; k = kinds[i]; }
-    if (best <= 0) return;
-    *strength = best > 1.0f ? 1.0f : best;
-    *kind = (float)(k == 2 ? 2 : 1);
-}
-static void post_effects(float speed)
-{
-    float saturation = effect_percent("DHD_SATURATION", 100, 50, 150) / 100.0f;
-    float contrast = effect_percent("DHD_CONTRAST", 100, 50, 150) / 100.0f;
-    float vignette = effect_percent("DHD_VIGNETTE", 35, 0, 100) / 100.0f;
-    float deband = (float)effect_choice("DHD_DEBAND", 1, 1);
-    float fxaa = (float)effect_choice("DHD_FXAA", 2, 2);
-    float sunrays = (float)effect_choice("DHD_SUNRAYS", 1, 2);
-    float colour = (float)effect_choice("DHD_COLOR", 0, 2);
-    float dynamic = (float)effect_choice("DHD_DYNAMIC", 1, 1);
-    float weather, weather_strength;
-    weather_state(&weather, &weather_strength);
-    host_service_post(saturation, contrast, vignette, deband, fxaa, sunrays, colour);
-    host_service_post2(dynamic, weather, weather_strength, (float)host_wall_seconds());
-    (void)speed;
+    float vignette = effect_percent("DHD_VIGNETTE", 70, 0, 200) / 100.0f;
+    host_service_post(1.0f, 1.0f, vignette, 0.0f, 0.0f, 0.0f, 0.0f);
+    host_service_post2(vignette_speed);
 }
 
 /* A pointer the game keeps in PS2 RAM at its host address (the port maps RAM at PS2_RAM_BASE). */
@@ -245,16 +193,14 @@ static void motion_blur_field(void)
 {
     float amount = effect_percent("DHD_MOTION_BLUR", 140, 0, 200) / 100.0f;
     float focus = effect_percent("DHD_MOTION_FOCUS", 100, 50, 150) / 100.0f;
-    float sharpen = effect_percent("DHD_SHARPEN", 0, 0, 100) / 100.0f * 0.8f;
-    float bloom = effect_percent("DHD_BLOOM", 30, 0, 100) / 100.0f;
     int riding = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x29E290) != 0;
     int phase = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x43F348);
     /* The race's running phases only: the countdown, the flyby, the results and the pause keep
        the picture sharp (the HUD and its text are drawn there too). */
-    if (!riding || phase < 2 || phase > 3 || amount <= 0) {
+    if (!riding || phase < 2 || phase > 3) {
         motion_pos_valid = 0;
         motion_speed = 0;
-        host_service_effects(0, focus, sharpen, bloom);
+        host_service_effects(0, focus, 0, 0);
         post_effects(0);
         return;
     }
@@ -266,7 +212,7 @@ static void motion_blur_field(void)
     if (!rp) {
         motion_pos_valid = 0;
         motion_speed = 0;
-        host_service_effects(0, focus, sharpen, bloom);
+        host_service_effects(0, focus, 0, 0);
         post_effects(0);
         return;
     }
@@ -281,12 +227,13 @@ static void motion_blur_field(void)
     /* Smooth the per-field distance so bumps and the first field of a jump do not flicker. */
     motion_speed += (target - motion_speed) * 0.18f;
     if (motion_speed < 0.05f) motion_speed = 0;
-    float speed = motion_speed * 0.009f * amount;
+    float raw_speed = motion_speed * 0.009f;
+    float speed = raw_speed * amount;
     float limit = 0.026f * amount;
     if (limit > 0.050f) limit = 0.050f;
     if (speed > limit) speed = limit;
-    host_service_effects(speed, focus, sharpen, bloom);
-    post_effects(speed);
+    host_service_effects(speed, focus, 0, 0);
+    post_effects(raw_speed);
 }
 
 void host_widescreen_vsync(void)

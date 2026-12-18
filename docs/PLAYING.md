@@ -39,9 +39,8 @@ What works today:
 - **A sharp font**: the game's text is drawn with clean edges at any resolution, made in memory
   from the font on your disc (REVIVED SETTINGS > Font: Sharp or Original).
 - **Optional image effects**: speed-based radial motion blur that keeps the rider and HUD sharp,
-  FXAA, colour grading (Natural, Vivid or Cinematic), speed-linked saturation and contrast,
-  debanding, bloom, sun shafts, a vignette that grows with the blur speed and a rain/snow overlay
-  on weather tracks, all under REVIVED SETTINGS > Graphics > Effects.
+  and a smooth vignette that grows with the bike's speed, under
+  REVIVED SETTINGS > Graphics > Effects.
 - **Texture packs**: replacement packs made for PCSX2 (PNG files named by PCSX2's texture hash)
   work unchanged with the native renderer (see [Texture packs](#texture-packs)).
 - **Automatic updates**: at start the game looks for a newer release and offers to install it;
@@ -352,23 +351,13 @@ first start. The REVIVED SETTINGS page writes most of them for you.
 | `font` | `sharp` | `original` draws the game's font as the PS2 does |
 | `DHD_MOTION_BLUR` | `140` | radial blur strength, 0–200 % |
 | `DHD_MOTION_FOCUS` | `100` | sharp centre of the blur, 50–150 % |
-| `DHD_SHARPEN` | `0` | edge sharpening, 0–100 % |
-| `DHD_BLOOM` | `30` | bloom, 0–100 % |
-| `DHD_FXAA` | `2` | FXAA: `0` off, `1` low, `2` high |
-| `DHD_COLOR` | `0` | colour preset: `0` natural, `1` vivid, `2` cinematic |
-| `DHD_SATURATION` | `100` | 50–150 % |
-| `DHD_CONTRAST` | `100` | 50–150 % |
-| `DHD_VIGNETTE` | `35` | vignette, 0–100 %; it also grows with the blur speed |
-| `DHD_SUNRAYS` | `1` | sun shafts: `0` off, `1` low, `2` high |
-| `DHD_DEBAND` | `1` | debanding/dithering: `0` off, `1` on |
-| `DHD_DYNAMIC` | `1` | saturation and contrast also grow with speed; `0` keeps them static |
-| `DHD_WEATHER` | `1` | rain or snow on screen when the track's weather is active; `0` off |
+| `DHD_VIGNETTE` | `70` | vignette, 0–200 %; it grows smoothly with the bike's speed and keeps the HUD clear |
 | `vsync` | `1` | `1` shows each picture without tearing, `0` sends it at once (may tear) |
 | `perf_counter` | `0` | `1` shows FPS & Ping: frames a second and, online, `N MS PING` (the round trip to the room's server); in a race `RIDERS N MS`, how old the other riders' positions are when they arrive |
 | `unlock_all` | `0` | `1`: everything reads as unlocked, without changing the save |
 | `name` | (empty) | your rider name in online races |
 
-The image effects are also in REVIVED SETTINGS > Graphics > Effects; a new install starts with
+The two effects are also in REVIVED SETTINGS > Graphics > Effects; a new install starts with
 the defaults above.
 
 Each key has a `DHD_*` environment variable (`scale` is `DHD_SCALE`, `server` is

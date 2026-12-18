@@ -7,17 +7,18 @@ to 2026-10-25) are in the findings and in `git show v0.3.1:docs/STATE.md`.
 Add an entry when a lane merges: date, finding, one paragraph. Do not copy values that live in
 code (versions, MIN_VERSION, defaults): name the file instead.
 
-2026-11-07 (finding 167): 0.7.13 adds optional image effects in the present pass: speed-based
-radial motion blur with the rider and HUD kept sharp, FXAA (Off/Low/High), colour grading
-(Natural/Vivid/Cinematic), saturation and contrast, debanding, a two-radius bloom, sun shafts and
-a vignette that grows with the blur speed. All are rows of REVIVED SETTINGS > Graphics > Effects
-and are saved to `dhd.ini` at once; a new install starts with FXAA High and debanding On, the
-rest off, and motion blur at 140 %. `DhdrPresentRect` grew from 64 to 96 bytes for the new
-`post`/`post2` fields; the C header, `abi.rs` and the ABI probe agree. On the RTX 3050 test
-machine at 2560×1440 and 5× internal resolution the defaults keep 60 fps at ~2.9 ms of GPU and
-every effect at its highest stays at 60 fps at ~3.8 ms. `DHD_VERSION` is 0.7.13; the online protocol is 4, so `MIN_VERSION` is 0.7.13 and 0.7.13
-can't race with 0.7.12. The Windows packages now carry `SDL3.dll`, and the nested `lang/lang`
-copy was removed.
+2026-11-07 (finding 167): 0.7.13 keeps two optional effects in the present pass: the speed-based
+radial motion blur (with its sharp centre and the rider/HUD masks) and a smooth vignette that
+grows with the bike's speed. The first block (FXAA, colour grading, saturation/contrast,
+debanding, bloom, sun rays, the weather overlay and the dynamic colour) was removed after the
+owner found the cost too high; the `EFFECTS` page now has three rows (motion blur 0–200 %,
+sharp area 50–150 %, vignette 0–200 %). The vignette is gone when stopped, follows the raw speed
+with a smooth curve and never darkens the HUD; `post3.w` carries that raw speed so the blur
+amount does not change it. `DhdrPresentRect` is 112 bytes; the C header, `abi.rs` and the ABI
+probe agree. On the RTX 3050 test machine at 2560×1440 and 5× internal resolution a race stays at
+60 fps with ~3.7 ms of GPU. `DHD_VERSION` is 0.7.13; the online protocol is 4, so `MIN_VERSION`
+is 0.7.13 and 0.7.13 can't race with 0.7.12. The Windows packages now carry `SDL3.dll`, and the
+nested `lang/lang` copy was removed.
 2026-11-07 (finding 179): the three SFU risks finding 178 left open are fixed. A rejoin's whole channel list keeps a channel only if its whole allocation (id, member, name, direction) is listed and its stream wasn't reset, so a stream id Cloudflare recycled while the room connection was down no longer hides a rider. A subscription whose close fails stays on its subscriber's record, stored with the room, and is tried again 5, 10, 20 and 40 s later; then a subscriber outside the race that still receives a live publication has its session reset, which stops the egress whatever the API answers. The SFU's address is looked up off the send thread (the last address serves a replacement at once; a first association waits at most 300 ms). Each fix has tests that fail without it; `check.py port` and `server` pass; state traces equal the base build's; a live run (PC and 5 bots, 4 races, a leave, a join and a rejoin) released every race 60-74 ms after its start message.
 
 2026-11-07 (finding 178): a deep review before 0.7.13 of every change since 0.7.12. Three server fixes in the room's Realtime handling: a call that fails after a newer offer replaced its session no longer fails the healthy replacement or retires its racer; a repeated `sfu_connected` during a publish no longer makes a second pair of publications; a TURN mint that finishes after a newer session no longer loses the replacement's credentials record. Five regression tests fail without the fixes. Three risks left open in the finding: a full channel list after a rejoin matches channels by stream id only, a failed subscription close is not retried, the SFU transport resolves DNS on its own thread. Checked on merged main: `check.py port` and `check.py server` pass; state traces equal the base build's.

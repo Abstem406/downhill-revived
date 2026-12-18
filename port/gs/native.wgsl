@@ -613,40 +613,24 @@ struct Present { rect: vec4<f32>, cover: vec4<f32>, source: vec4<f32>, effects: 
 const FILL_SIZE: vec2<f32> = vec2<f32>(64.0, 48.0);
 const FILL_SHADE: f32 = 0.45;
 
-fn luma(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.299, 0.587, 0.114)); }
-
-fn hash21(p: vec2<f32>) -> f32 {
-    let q0 = fract(p * vec2<f32>(123.34, 456.21));
-    let q = q0 + vec2<f32>(dot(q0, q0 + vec2<f32>(45.32, 45.32)));
-    return fract(q.x * q.y);
-}
-
 @fragment
 fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let uv = (position.xy - present.rect.xy) / present.rect.zw;
-    let resolution = vec2<f32>(textureDimensions(present_source));
-    let texel = 1.0 / resolution;
     let aspect = present.rect.z / max(present.rect.w, 1.0);
-    // effects: x unsharp amount, y sharp-centre scale, z motion-blur speed, w bloom.
-    // post: x saturation, y contrast, z vignette, w deband.
-    // post2: x FXAA (0/1/2), y sun rays (0/1/2), z colour preset (0/1/2), w reserved.
-    // post3: x dynamic (0/1), y weather (0 none, 1 rain, 2 snow), z strength, w time.
-    let sharpen = present.effects.x;
-    let focus = clamp(present.effects.y, 0.5, 1.5);
+    // effects.z: the radial blur's speed in source UV. post.z: the vignette's strength.
+    // post3.w: the raw speed the vignette follows (the blur amount does not change it).
     let speed = present.effects.z;
-    let bloom = present.effects.w;
+    let focus = clamp(present.effects.y, 0.5, 1.5);
     let postv = present.post;
-    let post2 = present.post2;
-    let post3 = present.post3;
-    let dynamic = post3.x > 0.5;
-    let weather_kind = post3.y;
-    let weather_strength = clamp(post3.z, 0.0, 1.0);
-    let weather_time = post3.w;
-    let speed01 = clamp(speed / 0.03, 0.0, 1.0);
+    let vignette_speed = present.post3.w;
+    let speed01 = smoothstep(0.0, 0.03, vignette_speed);
     let centre = vec2<f32>(0.5, 0.52);
-    let left_bar = (1.0 - smoothstep(0.06, 0.13, uv.x)) * smoothstep(0.42, 0.50, uv.y);
-    let right_gauge = smoothstep(0.80, 0.87, uv.x) * smoothstep(0.64, 0.71, uv.y);
-    let hud = max(left_bar, right_gauge);
+    // The HUD: the left bar, the right gauge and the top and bottom bands stay clear.
+    let left_bar = (1.0 - smoothstep(0.16, 0.22, uv.x)) * smoothstep(0.35, 0.45, uv.y);
+    let right_gauge = smoothstep(0.72, 0.80, uv.x) * smoothstep(0.55, 0.65, uv.y);
+    let top_bar = 1.0 - smoothstep(0.08, 0.14, uv.y);
+    let bottom_bar = smoothstep(0.86, 0.92, uv.y);
+    let hud = max(max(left_bar, right_gauge), max(top_bar, bottom_bar));
     var colour: vec3<f32>;
     if (speed > 0.0) {
         let rel = uv - centre;
@@ -658,124 +642,25 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
         let pa = p - a;
         let h = clamp(pa.y / ba.y, 0.0, 1.0);
         let rider = 1.0 - smoothstep(0.095 * focus, 0.150 * focus, length(pa - ba * h));
-        let keep = max(max(left_bar, right_gauge), rider);
+        let keep = max(hud, rider);
         let core = smoothstep(0.02 * focus, 0.32 * focus, radius);
         var d = rel * speed * 3.0 * core * (1.0 - keep);
         let dlen = length(d);
         if (dlen > 0.06) { d = d * (0.06 / dlen); }
         var acc = vec3<f32>(0.0);
-        for (var i = 0; i < 12; i = i + 1) {
-            let t = f32(i) / 11.0 - 0.5;
+        for (var i = 0; i < 8; i = i + 1) {
+            let t = f32(i) / 7.0 - 0.5;
             acc = acc + textureSampleLevel(present_source, present_sampler, uv + d * t, 0.0).rgb;
         }
-        colour = acc * (1.0 / 12.0);
+        colour = acc * (1.0 / 8.0);
     } else {
         colour = textureSampleLevel(present_source, present_sampler, uv, 0.0).rgb;
     }
-    if (sharpen > 0.0) {
-        let n = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, -texel.y), 0.0).rgb;
-        let s = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, texel.y), 0.0).rgb;
-        let e = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(texel.x, 0.0), 0.0).rgb;
-        let w = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(-texel.x, 0.0), 0.0).rgb;
-        colour = colour + (colour - (n + s + e + w) * 0.25) * sharpen;
-    }
-    // Bloom: three radii, 12 directions; a low threshold so lights and the sun glow.
-    if (bloom > 0.0) {
-        var glow = vec3<f32>(0.0);
-        for (var i = 0; i < 12; i = i + 1) {
-            let angle = f32(i) * 0.5235988;
-            let dir = vec2<f32>(cos(angle), sin(angle));
-            let near = textureSampleLevel(present_source, present_sampler, uv + dir * texel * 2.5, 0.0).rgb;
-            let mid = textureSampleLevel(present_source, present_sampler, uv + dir * texel * 8.0, 0.0).rgb;
-            let far = textureSampleLevel(present_source, present_sampler, uv + dir * texel * 20.0, 0.0).rgb;
-            glow = glow + max(near - vec3<f32>(0.62), vec3<f32>(0.0));
-            glow = glow + max(mid - vec3<f32>(0.62), vec3<f32>(0.0));
-            glow = glow + max(far - vec3<f32>(0.62), vec3<f32>(0.0));
-        }
-        colour = colour + glow * (bloom * 0.075);
-    }
-    // Sun shafts: the brightest patch of the upper sky, then samples back along the ray to each pixel.
-    if (post2.y > 0.0) {
-        var best = 0.0;
-        var sun_uv = vec2<f32>(0.5, 0.18);
-        for (var gy = 0; gy < 4; gy = gy + 1) {
-            for (var gx = 0; gx < 5; gx = gx + 1) {
-                let p = vec2<f32>(0.08 + f32(gx) * 0.21, 0.04 + f32(gy) * 0.17);
-                let l = luma(textureSampleLevel(present_source, present_sampler, p, 0.0).rgb);
-                if (l > best) { best = l; sun_uv = p; }
-            }
-        }
-        if (best > 0.65) {
-            let dir = uv - sun_uv;
-            var shaft = vec3<f32>(0.0);
-            for (var i = 1; i <= 8; i = i + 1) {
-                let p = sun_uv + dir * (f32(i) / 8.0);
-                shaft = shaft + max(textureSampleLevel(present_source, present_sampler, p, 0.0).rgb - vec3<f32>(0.62), vec3<f32>(0.0));
-            }
-            let strength = select(0.15, 0.30, post2.y > 1.5);
-            colour = colour + shaft * strength * vec3<f32>(1.0, 0.9, 0.75);
-        }
-    }
-    // Colour: the preset first, then the player's saturation and contrast; with Dynamic they also
-    // grow with the bike's speed, as the radial blur does.
-    let preset = i32(post2.z + 0.5);
-    var sat = postv.x;
-    var con = postv.y;
-    var temp = 0.0;
-    if (preset == 1) { sat = sat * 1.12; con = con * 1.06; temp = 0.04; }
-    else if (preset == 2) { sat = sat * 0.95; con = con * 1.12; temp = -0.03; }
-    if (dynamic) { sat = sat * (1.0 + 0.25 * speed01); con = con * (1.0 + 0.15 * speed01); }
-    let grey = luma(colour);
-    colour = mix(vec3<f32>(grey), colour, sat);
-    colour = (colour - vec3<f32>(0.5)) * con + vec3<f32>(0.5);
-    colour = colour + vec3<f32>(temp, 0.0, -temp);
-    // FXAA: a light edge-aware blend from the source's neighbours.
-    if (post2.x > 0.5) {
-        let n = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, -texel.y), 0.0).rgb;
-        let s = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, texel.y), 0.0).rgb;
-        let e = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(texel.x, 0.0), 0.0).rgb;
-        let w = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(-texel.x, 0.0), 0.0).rgb;
-        let lc = luma(colour);
-        let edge = abs(luma(n) + luma(s) - 2.0 * lc) + abs(luma(e) + luma(w) - 2.0 * lc);
-        let amount = select(0.35, 0.6, post2.x > 1.5);
-        if (edge > 0.08) { colour = mix(colour, (n + s + e + w) * 0.25, amount); }
-    }
-    // Weather: rain streaks or drifting snow, only while the track's weather is active.
-    if (weather_strength > 0.0 && weather_kind > 0.5) {
-        if (weather_kind < 1.5) {
-            var rain = 0.0;
-            for (var i = 0; i < 3; i = i + 1) {
-                let scale = 26.0 + f32(i) * 18.0;
-                let sp = 1.4 + f32(i) * 0.5;
-                var q = uv * vec2<f32>(scale, scale * 0.35);
-                q.x = q.x + q.y * 0.6;
-                q.y = q.y + weather_time * sp;
-                let f = fract(q);
-                let line = smoothstep(0.47, 0.49, f.x) * (1.0 - smoothstep(0.51, 0.53, f.x));
-                let tail = smoothstep(0.0, 0.15, f.y) * (1.0 - smoothstep(0.85, 1.0, f.y));
-                rain = rain + line * tail;
-            }
-            colour = colour * (1.0 - weather_strength * 0.05 * (1.0 - hud));
-            colour = mix(colour, vec3<f32>(0.72, 0.82, 0.95), clamp(rain, 0.0, 1.0) * weather_strength * 0.14 * (1.0 - hud));
-        } else {
-            let p = uv * vec2<f32>(70.0, 50.0) + vec2<f32>(weather_time * 0.6, weather_time * 1.2);
-            let cell = floor(p);
-            let f = fract(p) - vec2<f32>(0.5, 0.5);
-            let off = vec2<f32>(hash21(cell) - 0.5, hash21(cell + vec2<f32>(7.3, 3.1)) - 0.5);
-            let drift = vec2<f32>(sin(weather_time * 0.7 + hash21(cell) * 6.28) * 0.12, 0.0);
-            let flake = smoothstep(0.10, 0.02, length(f - off - drift));
-            colour = mix(colour, vec3<f32>(0.95, 0.97, 1.0), flake * weather_strength * 0.35 * (1.0 - hud));
-        }
-    }
-    // Vignette: the slider's base, growing strongly with the same speed as the radial blur.
-    if (postv.z > 0.0) {
-        let v = postv.z * (0.25 + 0.75 * speed01);
+    // Vignette: smooth with speed, gone when stopped, and never over the HUD.
+    if (postv.z > 0.0 && speed01 > 0.0) {
+        let v = postv.z * speed01;
         let d = length((uv - vec2<f32>(0.5, 0.5)) * vec2<f32>(aspect, 1.0));
-        colour = colour * (1.0 - v * smoothstep(0.25, 0.82, d) * (1.0 - hud * 0.55) * 0.85);
-    }
-    if (postv.w > 0.0) {
-        let n = fract(sin(dot(uv * resolution, vec2<f32>(12.9898, 78.233))) * 43758.5453);
-        colour = colour + (vec3<f32>(n) - vec3<f32>(0.5)) * (postv.w * 1.6 / 255.0);
+        colour = colour * (1.0 - v * smoothstep(0.30, 0.85, d) * (1.0 - hud) * 0.95);
     }
     return vec4<f32>(clamp(colour, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

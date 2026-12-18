@@ -331,7 +331,7 @@ pub struct DhdrPresentRect {
     pub post: [f32; 4],
     /// FXAA 0/1/2, sun rays 0/1/2, colour preset, reserved.
     pub post2: [f32; 4],
-    /// Dynamic 0/1, weather 0/1/2, weather strength, time (seconds).
+    /// Reserved, reserved, reserved, vignette speed (source UV).
     pub post3: [f32; 4],
 }
 

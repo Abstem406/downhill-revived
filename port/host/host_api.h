@@ -396,7 +396,7 @@ void host_service_language_set(int index);
    deband 0/1, FXAA 0/1/2, sun rays 0/1/2, colour preset 0/1/2. */
 void host_service_post(float saturation, float contrast, float vignette, float deband,
                        float fxaa, float sunrays, float colour_preset);
-void host_service_post2(float dynamic, float weather, float weather_strength, float time);
+void host_service_post2(float vignette_speed);
 extern volatile float host_post_saturation, host_post_contrast, host_post_vignette, host_post_deband;
 extern volatile float host_post_fxaa, host_post_sunrays, host_post_colour;
-extern volatile float host_post_dynamic, host_post_weather, host_post_weather_strength, host_post_time;
+extern volatile float host_post_vignette_speed;

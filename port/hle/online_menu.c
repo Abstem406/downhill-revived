@@ -1191,12 +1191,13 @@ static void draw_left(const RoomNow *r)
     /* short: the left column is narrow beside two columns of cards (AUTO is always 30 s) */
     /* the longest form that fits the panel: "HOST STARTS" -> "HOST", then "NEXT TRACK" -> "NEXT" */
     char forms[3][48];
-    const char *pending = l->rules_pending ? " *" : "", *then_short = l->then == 0 ? "SAME" : l->then == 2 ? "RANDOM" : "NEXT";
-    snprintf(forms[0], 48, "%s - %s - %s%s", window_name(l->finish_window), l->next_race ? "HOST STARTS" : "AUTO",
-             then_name(l->then), pending);
-    snprintf(forms[1], 48, "%s - %s - %s%s", window_name(l->finish_window), l->next_race ? "HOST" : "AUTO",
-             then_name(l->then), pending);
-    snprintf(forms[2], 48, "%s - %s - %s%s", window_name(l->finish_window), l->next_race ? "HOST" : "AUTO", then_short, pending);
+    const char *pending = l->rules_pending ? " *" : "", *then_short = port_translate_text(l->then == 0 ? "SAME" : l->then == 2 ? "RANDOM" : "NEXT");
+    const char *starts = port_translate_text(l->next_race ? "HOST STARTS" : "AUTO");
+    const char *host = port_translate_text(l->next_race ? "HOST" : "AUTO");
+    const char *then = port_translate_text(then_name(l->then));
+    snprintf(forms[0], 48, "%s - %s - %s%s", window_name(l->finish_window), starts, then, pending);
+    snprintf(forms[1], 48, "%s - %s - %s%s", window_name(l->finish_window), host, then, pending);
+    snprintf(forms[2], 48, "%s - %s - %s%s", window_name(l->finish_window), host, then_short, pending);
     const char *const texts[] = {forms[0], forms[1], forms[2], NULL};
     const char *rules = first_fit(texts, st_off, 70, L_W - 16);
     put(MENU_CENTRE, cx, TOP + 89, rules, fit(rules, st_off, 70, L_W - 16));
@@ -1227,7 +1228,7 @@ static void draw_card(int i)
     char line[64], detail[40], ping[20];
     box(x, y, w, 20, i < l->nmembers ? 90 : 60);
     if (i >= l->nmembers) {
-        snprintf(line, sizeof line, "%d  %s", i + 1, i < l->max_players ? "OPEN" : "");
+        snprintf(line, sizeof line, "%d  %s", i + 1, i < l->max_players ? port_translate_text("OPEN") : "");
         put(MENU_LEFT, x + 6, y + 6, line, st_off);
         return;
     }
@@ -1238,7 +1239,7 @@ static void draw_card(int i)
     else if (now.racing && !strcmp(m->race_state, "finished")) tag = "DONE";
     else if (now.racing && !strcmp(m->race_state, "dnf")) tag = "OUT";
     else if (now.starting && m->ready) tag = "STARTING";
-    snprintf(line, sizeof line, "%d %.9s%s", i + 1, m->name, m->id == l->host_id ? " HOST" : m->id == l->member_id ? " YOU" : "");
+    snprintf(line, sizeof line, "%d %.9s%s", i + 1, m->name, m->id == l->host_id ? " ANFITRIÓN" : m->id == l->member_id ? " TÚ" : "");
     for (char *c = line; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
     rect(x, y + 1, 2, 18, m->ready ? green : amber, 128);
     put(MENU_LEFT, x + 5, y + 2, line, fit(line, st_row, 85, 112));
@@ -1333,8 +1334,9 @@ static void draw_status(const RoomNow *r)
                                                              : "RACE LIVE: CHOOSE YOUR RIDER FOR THE NEXT ONE");
     else if (!selected) snprintf(line, sizeof line, "CHOOSE YOUR RIDER FIRST");
     else if (r->intermission)
-        snprintf(line, sizeof line, r->own_ready ? "NEXT RACE ON %s: ONLY READY RIDERS START" : "NEXT RACE ON %s: PRESS READY TO RACE IT",
-                 track_name(l->track)), c = r->own_ready ? green : NULL;
+        snprintf(line, sizeof line, "%s %s: %s", port_translate_text("NEXT RACE ON"), track_name(l->track),
+                 port_translate_text(r->own_ready ? "ONLY READY RIDERS START" : "PRESS READY TO RACE IT")),
+                 c = r->own_ready ? green : NULL;
     else if (l->waiting_for_rider) snprintf(line, sizeof line, "WAITING FOR A RIDER: THE FIRST READY STARTS A NEW 30 S");
     else if (l->last_race_id && l->next_race && !r->host)
         snprintf(line, sizeof line, r->own_ready ? "WAITING FOR THE HOST TO START THE NEXT RACE" : "PRESS READY TO RACE THE NEXT ONE");
@@ -1768,7 +1770,7 @@ static void page_update(MenuPage *p, int cursor)
 
 static void page_accept(MenuPage *p, int row)
 {
-    if (connecting) return;  /* Triangle gives up; nothing else meanwhile */
+    if (connecting && row != 0) return;  /* the name row stays usable; Triangle gives up */
     status[0] = 0;
     switch (screen) {
     case HOME:

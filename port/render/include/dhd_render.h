@@ -256,7 +256,7 @@ typedef struct DhdrPresentRect {
     float speed, bloom;              /* motion blur in source UV (0: off); bloom 0..1 */
     float post[4];                   /* saturation, contrast, vignette, deband (0/1) */
     float post2[4];                  /* fxaa 0/1/2, sun rays 0/1/2, colour preset, reserved */
-    float post3[4];                  /* dynamic 0/1, weather 0/1/2, weather strength, time */
+    float post3[4];                  /* reserved, reserved, reserved, vignette speed (source UV) */
 } DhdrPresentRect;
 enum { DHDR_NATIVE_DUAL = 1, DHDR_NATIVE_POINT_FILTER = 2 };   /* create: DUAL = may use dual-source
                                                                   blending; options: POINT_FILTER */
