@@ -7,6 +7,18 @@ to 2026-10-25) are in the findings and in `git show v0.3.1:docs/STATE.md`.
 Add an entry when a lane merges: date, finding, one paragraph. Do not copy values that live in
 code (versions, MIN_VERSION, defaults): name the file instead.
 
+2026-11-07 (finding 167): 0.7.13 adds optional image effects in the present pass: speed-based
+radial motion blur with the rider and HUD kept sharp, FXAA (Off/Low/High), colour grading
+(Natural/Vivid/Cinematic), saturation and contrast, debanding, a two-radius bloom, sun shafts and
+a vignette that grows with the blur speed. All are rows of REVIVED SETTINGS > Graphics > Effects
+and are saved to `dhd.ini` at once; a new install starts with FXAA High and debanding On, the
+rest off, and motion blur at 140 %. `DhdrPresentRect` grew from 64 to 96 bytes for the new
+`post`/`post2` fields; the C header, `abi.rs` and the ABI probe agree. On the RTX 3050 test
+machine at 2560×1440 and 5× internal resolution the defaults keep 60 fps at ~2.9 ms of GPU and
+every effect at its highest stays at 60 fps at ~3.8 ms. `DHD_VERSION` is 0.7.13; the online
+protocol is unchanged, so `MIN_VERSION` stays 0.7.12 and 0.7.13 races with 0.7.12. The Windows
+packages now carry `SDL3.dll`, and the nested `lang/lang` copy was removed.
+
 2026-11-06 (findings 157, 158, 161; the 0.7.12 release review): two review rounds fixed puppets that no longer interpolated (every snapshot cleared their history), a peer able to close another's connection through the early-event queue, ban and limit messages shown as "connection closed", the room's SFU setup and teardown when a racer leaves or fails (a 25 s setup deadline, retried cleanup), the TURN channel renewal (240 s, inside the 5-minute permission), R1 kept bound on every device (it switches REVIVED SETTINGS' tabs), and the launcher's and game's binding waits. A PC-Mac race passed both ways, also with the Mac forced onto TURN over TLS. `MIN_VERSION` in `online/server/wrangler.jsonc` now matches protocol 3 (0.7.11 can't race with this release); the server deploys with the release.
 
 2026-11-06 (finding 158): online race frames travel over Cloudflare Realtime SFU instead of the room's WebSocket: each player connects to the nearest Cloudflare location over UDP, a lost snapshot is skipped instead of holding the others back, and a player whose UDP is blocked falls back to Cloudflare TURN over TLS on 443. No player receives another's address, SDP or TURN credentials. Snapshots go out 30 times a second and the puppets' delay adapts to each sender. On one PC the median snapshot age in a race went from 71-90 ms (the 0.7.11 relay through the official server) to 19-45 ms (33-54 ms through TURN). Protocol 3: the release that ships it raises `MIN_VERSION`; the deploy needs the Worker secrets in `online/server/README.md`, and a real race between two machines is still to run.

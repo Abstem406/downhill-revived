@@ -38,6 +38,10 @@ What works today:
   unlocked while it is on. Your save isn't changed, so turning it off brings your own progress back.
 - **A sharp font**: the game's text is drawn with clean edges at any resolution, made in memory
   from the font on your disc (REVIVED SETTINGS > Font: Sharp or Original).
+- **Optional image effects**: speed-based radial motion blur that keeps the rider and HUD sharp,
+  FXAA, colour grading (Natural, Vivid or Cinematic), saturation and contrast, debanding, bloom,
+  sun shafts and a vignette that grows with the blur speed, all under
+  REVIVED SETTINGS > Graphics > Effects.
 - **Texture packs**: replacement packs made for PCSX2 (PNG files named by PCSX2's texture hash)
   work unchanged with the native renderer (see [Texture packs](#texture-packs)).
 - **Automatic updates**: at start the game looks for a newer release and offers to install it;
@@ -346,9 +350,23 @@ first start. The REVIVED SETTINGS page writes most of them for you.
 | `update_url` | (empty) | where to look for updates; empty: this project's GitHub releases |
 | `server` | (empty) | the online server; empty: the official one |
 | `font` | `sharp` | `original` draws the game's font as the PS2 does |
+| `DHD_MOTION_BLUR` | `140` | radial blur strength, 0–200 % |
+| `DHD_MOTION_FOCUS` | `100` | sharp centre of the blur, 50–150 % |
+| `DHD_SHARPEN` | `0` | edge sharpening, 0–100 % |
+| `DHD_BLOOM` | `0` | bloom, 0–100 % |
+| `DHD_FXAA` | `2` | FXAA: `0` off, `1` low, `2` high |
+| `DHD_COLOR` | `0` | colour preset: `0` natural, `1` vivid, `2` cinematic |
+| `DHD_SATURATION` | `100` | 50–150 % |
+| `DHD_CONTRAST` | `100` | 50–150 % |
+| `DHD_VIGNETTE` | `0` | vignette, 0–100 %; it also grows with the blur speed |
+| `DHD_SUNRAYS` | `0` | sun shafts: `0` off, `1` low, `2` high |
+| `DHD_DEBAND` | `1` | debanding/dithering: `0` off, `1` on |
 | `vsync` | `1` | `1` shows each picture without tearing, `0` sends it at once (may tear) |
 | `unlock_all` | `0` | `1`: everything reads as unlocked, without changing the save |
 | `name` | (empty) | your rider name in online races |
+
+The image effects are also in REVIVED SETTINGS > Graphics > Effects; a new install starts with
+the defaults above.
 
 Each key has a `DHD_*` environment variable (`scale` is `DHD_SCALE`, `server` is
 `DHD_NET_SERVER`; see [docs/BUILDING.md](BUILDING.md)), which wins over the file.

@@ -150,7 +150,7 @@ Online races (experimental)
 Choose ONLINE in the main menu: create a public or private race, or join one from the list or
 with its code. It works out of the box, on the project's official server
 (wss://dhd.skuza.app). Every player needs the same USA disc image,
-and the newest version of the game (0.7.12 can't race with 0.7.11 or older): an older one is
+and the newest version of the game (0.7.12 and later can't race with 0.7.11 or older): an older one is
 told "A new version is out. Update to play online." and offered Update Now, which closes the game
 and lets the launcher update it.
 In a race the riders' data goes over Cloudflare's network, from the Cloudflare location nearest

@@ -21,6 +21,8 @@ game program byte for byte, built for the PC with the PS2 hardware replaced by n
   finish you watch the others ride to the line.
 - REVIVED SETTINGS in the game's own OPTIONS menu, a sharp font, Unlock All, the movies, memory
   card saves, PCSX2 texture packs, mouse in the menus, Discord Rich Presence.
+- Optional image effects: speed-based radial blur that keeps the rider and HUD sharp, FXAA,
+  colour grading, debanding, bloom, sun shafts and a speed-linked vignette.
 - Controllers (Xbox, DualSense, DualShock 4, Switch Pro, 8BitDo and most others) and full
   keyboard play, with your own keys and buttons (in the game or the launcher).
 - Automatic updates that never touch your settings or saves.
