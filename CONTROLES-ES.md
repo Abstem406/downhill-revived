@@ -19,7 +19,7 @@ y tutoriales largos que falten se pueden añadir en `lang/es.txt` sin recompilar
   con ratón, sensibilidad, retorno al centro, inclinación y botones.
 - `ONLINE`: las opciones de las salas.
 - `GAME`: películas, vibración, zona muerta, iconos, FPS, desbloqueo, nombres e **IDIOMA**.
-- En `GRAPHICS` está la fila **EFECTOS** con el desenfoque, la zona nítida, la nitidez y el brillo.
+- En `GRÁFICOS` está la fila **EFECTOS** con el desenfoque, la zona nítida, la nitidez, el brillo, el antialiasing, el color, la viñeta, los rayos de sol y el debanding.
 
 El teclado ya viene configurado con el layout WASD + ratón que tenías asignado; se puede cambiar
 en `CONTROLS` (teclado, mando 1 o mando 2). Los botones del ratón siguen siendo izquierdo = Cross,
@@ -27,7 +27,7 @@ derecho = Triangle y central = R3 mientras se conduce.
 
 ## Desenfoque y efectos de imagen
 
-En `OPTIONS` → `PC SETTINGS` → `GRAPHICS` → `EFECTOS` están todos los efectos, opcionales:
+En `OPCIONES` → `REVIVED SETTINGS` → `GRÁFICOS` → `EFECTOS` están todos los efectos, opcionales:
 
 | Ajuste | Rango | Qué hace |
 |---|---|---|
@@ -37,11 +37,11 @@ En `OPTIONS` → `PC SETTINGS` → `GRAPHICS` → `EFECTOS` están todos los efe
 | `BRILLO` | 0–100 % | Resplandor sobre sol, chispas, lens flares y sangre. |
 | `SUAVIZADO DE BORDES` | Off / Bajo / Alto | FXAA para vallas, árboles, chispas y textos. |
 | `COLOR` | Natural / Vívido / Cine | Corrección de color por preset. |
-| `SATURACION` | 50–150 % | Saturación del color. |
+| `SATURACIÓN` | 50–150 % | Saturación del color. |
 | `CONTRASTE` | 50–150 % | Contraste del color. |
 | `VIÑETA` | 0–100 % | Oscurece los bordes; crece suavemente con la velocidad y respeta el HUD. |
 | `RAYOS DE SOL` | Off / Bajo / Alto | Rayos de luz desde la zona más brillante del cielo. |
-| `DEBANDING` | Off / On | Dithering para quitar bandas en cielos y sombras. |
+| `ANTIBANDAS` | Off / On | Dithering para quitar bandas en cielos y sombras. |
 
 El desenfoque solo depende de la velocidad real de la bici: girar la cámara con las teclas
 de dirección no lo cambia. El piloto, el HUD, los menús y la pausa se mantienen nítidos.
