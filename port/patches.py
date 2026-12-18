@@ -976,6 +976,6 @@ PATCHES['unsorted/001EB1D8.cpp'] = PATCHES.get('unsorted/001EB1D8.cpp', []) + [
 PATCHES['unsorted/0015E448.cpp'] = PATCHES.get('unsorted/0015E448.cpp', []) + [
     ('text', 'extern void func_0015E6E0(Screen *);',
      'extern void func_0015E6E0(Screen *);\nextern "C" void port_trick_help(void);'),
-    ('text', '  if (obj->slots[index].Is(0x22)) { func_00190660(&D_003F52D0,&D_00388990); return; }',
-     '  if (obj->slots[index].Is(0x22)) { port_trick_help(); return; }'),
+    ('text', '  if (obj->slots[index].Is(0x3F)) { func_00190660(&D_003F52D0,&D_00389390); return; }',
+     '  if (obj->slots[index].Is(0x3F)) { port_trick_help(); return; }'),
 ]
