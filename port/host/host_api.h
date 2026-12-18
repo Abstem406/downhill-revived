@@ -313,6 +313,7 @@ typedef struct {
     int32_t wheel;
 } HostMouse;  /* 36 bytes */
 void host_service_mouse_state(uint32_t out);
+void host_mouse_read(HostMouse *out);  /* native code (mouse_ride.c): the same state, a host pointer */
 
 void host_service_text_input_begin(void);
 void host_service_text_input_end(void);
@@ -375,3 +376,18 @@ typedef struct {
 void host_service_touch_field(uint32_t state);
 
 #endif
+
+/* Video effects: the game thread sets this field's values; the renderer's present pass reads
+   them on its own thread. speed: motion blur in source UV; focus: sharp centre scale;
+   sharpen, bloom: 0..1. */
+void host_service_effects(float speed, float focus, float sharpen, float bloom);
+extern volatile float host_effect_speed, host_effect_focus, host_effect_sharpen, host_effect_bloom;
+
+/* ---- translations (port/hle/lang_host.c, native; the text hook runs in the game core) ----
+   host_service_translate looks `source` up in the selected language and writes the translated
+   string (NUL-terminated, cut to size) into `dest`; 1 when it found one. */
+int host_service_translate(uint32_t source, uint32_t dest, int size);
+int host_service_language_count(void);
+void host_service_language_name(int index, uint32_t out, int size);
+int host_service_language_current(void);
+void host_service_language_set(int index);

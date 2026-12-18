@@ -250,6 +250,8 @@ typedef struct DhdrPresentRect {
     uint32_t resize;                 /* reconfigure even when the size is unchanged */
     uint32_t fill;                   /* nonzero: the window around cut gets the picture blurred and
                                         darkened (widescreen's 4:3 pictures, finding 140) */
+    float sharpen, focus;            /* unsharp amount 0..1; sharp centre 0.5..1.5 */
+    float speed, bloom;              /* motion blur in source UV (0: off); bloom 0..1 */
 } DhdrPresentRect;
 enum { DHDR_NATIVE_DUAL = 1, DHDR_NATIVE_POINT_FILTER = 2 };   /* create: DUAL = may use dual-source
                                                                   blending; options: POINT_FILTER */

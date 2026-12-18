@@ -736,6 +736,14 @@ void host_service_mouse_state(uint32_t out)
     MOUSE_UNLOCK();
 }
 
+/* Native code (mouse_ride.c): the same state, a host pointer. */
+void host_mouse_read(HostMouse *out)
+{
+    MOUSE_LOCK();
+    *out = mouse.state;
+    MOUSE_UNLOCK();
+}
+
 /* DHD_BENCH=first-last times the wall clock between consecutive fields of that virtual-field
    window (run with DHD_FRAME_CLOCK=1 for an unpaced measurement) and prints one summary line
    at the last field; DHD_BENCH_EXIT=1 then ends the process. */

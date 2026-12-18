@@ -603,7 +603,7 @@ fn native_convert(@builtin(global_invocation_id) tid: vec3<u32>) {
 // (source: its uv rectangle, a movie's rows only) down to a small texture, then present_fill draws
 // that over the whole window, the content's rectangle scaled to cover it (cover, window pixels),
 // before present_pixel draws the sharp picture in the middle.
-struct Present { rect: vec4<f32>, cover: vec4<f32>, source: vec4<f32>, }
+struct Present { rect: vec4<f32>, cover: vec4<f32>, source: vec4<f32>, effects: vec4<f32>, }
 @group(0) @binding(0) var<uniform> present: Present;
 @group(1) @binding(0) var present_source: texture_2d<f32>;
 @group(1) @binding(1) var present_sampler: sampler;
@@ -615,8 +615,67 @@ const FILL_SHADE: f32 = 0.45;
 @fragment
 fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let uv = (position.xy - present.rect.xy) / present.rect.zw;
-    return vec4<f32>(textureSampleLevel(present_source, present_sampler, uv, 0.0).rgb, 1.0);
+    // effects: x unsharp amount, y sharp-centre scale, z motion-blur speed (source UV), w bloom.
+    let sharpen = present.effects.x;
+    let focus = clamp(present.effects.y, 0.5, 1.5);
+    let speed = present.effects.z;
+    let bloom = present.effects.w;
+    let centre = vec2<f32>(0.5, 0.52);
+    var colour: vec3<f32>;
+    if (speed > 0.0) {
+        let aspect = present.rect.z / max(present.rect.w, 1.0);
+        let rel = uv - centre;
+        let radius = length(rel * vec2<f32>(aspect, 1.0));
+        // The rider's capsule (head to rear wheel), in height units: keep the character sharp.
+        let p = vec2<f32>((uv.x - 0.5) * aspect, uv.y);
+        let a = vec2<f32>(0.0, 0.46);
+        let ba = vec2<f32>(0.0, 0.50);
+        let pa = p - a;
+        let h = clamp(pa.y / ba.y, 0.0, 1.0);
+        let rider = 1.0 - smoothstep(0.095 * focus, 0.150 * focus, length(pa - ba * h));
+        // The HUD's own rectangles: the left progress bar and the bottom-right gauge. Other
+        // on-screen text is part of the picture and blurs with it (a sharp rectangle around it
+        // looked worse than the blur).
+        let left_bar = (1.0 - smoothstep(0.06, 0.13, uv.x)) * smoothstep(0.42, 0.50, uv.y);
+        let right_gauge = smoothstep(0.80, 0.87, uv.x) * smoothstep(0.64, 0.71, uv.y);
+        let keep = max(max(left_bar, right_gauge), rider);
+        // A wider focus keeps a wider circle around the centre clear; a narrow one blurs closer in.
+        let core = smoothstep(0.02 * focus, 0.32 * focus, radius);
+        var d = rel * speed * 3.0 * core * (1.0 - keep);
+        let dlen = length(d);
+        if (dlen > 0.06) { d = d * (0.06 / dlen); }
+        var acc = vec3<f32>(0.0);
+        for (var i = 0; i < 12; i = i + 1) {
+            let t = f32(i) / 11.0 - 0.5;
+            acc = acc + textureSampleLevel(present_source, present_sampler, uv + d * t, 0.0).rgb;
+        }
+        colour = acc * (1.0 / 12.0);
+    } else {
+        colour = textureSampleLevel(present_source, present_sampler, uv, 0.0).rgb;
+    }
+    let texel = 1.0 / vec2<f32>(textureDimensions(present_source));
+    if (sharpen > 0.0) {
+        let n = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, -texel.y), 0.0).rgb;
+        let s = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(0.0, texel.y), 0.0).rgb;
+        let e = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(texel.x, 0.0), 0.0).rgb;
+        let w = textureSampleLevel(present_source, present_sampler, uv + vec2<f32>(-texel.x, 0.0), 0.0).rgb;
+        colour = colour + (colour - (n + s + e + w) * 0.25) * sharpen;
+    }
+    if (bloom > 0.0) {
+        var glow = vec3<f32>(0.0);
+        for (var i = 0; i < 8; i = i + 1) {
+            let angle = f32(i) * 0.7853982;
+            let dir = vec2<f32>(cos(angle), sin(angle));
+            let near = textureSampleLevel(present_source, present_sampler, uv + dir * texel * 3.0, 0.0).rgb;
+            let far = textureSampleLevel(present_source, present_sampler, uv + dir * texel * 9.0, 0.0).rgb;
+            glow = glow + max(near - vec3<f32>(0.82), vec3<f32>(0.0));
+            glow = glow + max(far - vec3<f32>(0.82), vec3<f32>(0.0));
+        }
+        colour = colour + glow * (bloom * 0.10);
+    }
+    return vec4<f32>(clamp(colour, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
+
 
 // A texel of the small texture: the mean of 4 x 4 filtered samples spread over its part of the
 // content.

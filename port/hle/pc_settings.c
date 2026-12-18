@@ -220,6 +220,9 @@ static MenuPage page;
 enum { CONTROLS = 4 };      /* the screen of controls_settings.c */
 static int screen;          /* 0 the PC settings, 1-3 TOUCH CONTROLS, CONTROLS */
 static int touch_row = -1;  /* the Touch Controls row, -1 without touch */
+static int language_row = -1, want_language;
+static int effects_row = -1, mouse_row = -1, want_effects, want_mouse;
+static char language_text[80];
 static int controls_row = -1;  /* the Controls row, -1 when the host doesn't offer it */
 
 static const char *page_title(void)
@@ -325,12 +328,24 @@ static void page_build(MenuPage *p)
     controls_row = tabs[tab] == TAB_CONTROLS && (!list || listed(list, "DHD_KEYBOARD")) ? menu_page_row(p, "Controls", 1) : -1;
     const char *touch = host_getenv("DHD_TOUCH");
     touch_row = tabs[tab] == TAB_CONTROLS && touch && *touch ? menu_page_row(p, "Touch Controls", 1) : -1;
+    effects_row = tabs[tab] == TAB_GRAPHICS ? menu_page_row(p, port_translate_text("Effects"), 1) : -1;
+    mouse_row = tabs[tab] == TAB_CONTROLS ? menu_page_row(p, port_translate_text("Mouse"), 1) : -1;
+    language_row = -1;
+    if (tabs[tab] == TAB_GAME) {
+        char name[48];
+        host_service_language_name(host_service_language_current(), GADDR(name), sizeof name);
+        snprintf(language_text, sizeof language_text, "%s  %s  >", port_translate_text("Language:"), name);
+        language_row = menu_page_row(p, language_text, 1);
+    }
 }
 
 static void page_update(MenuPage *p, int cursor)  /* the hint for the row (the legend stays) */
 {
     if (screen == CONTROLS) { controls_settings_update(p, cursor); return; }
     if (screen) { touch_settings_update(p, screen, cursor); return; }
+    if (cursor == effects_row) { p->hint = port_translate_text("Motion blur, sharpness and bloom"); return; }
+    if (cursor == mouse_row) { p->hint = port_translate_text("Mouse steering and buttons"); return; }
+    if (cursor == language_row) { p->hint = port_translate_text("Language of the game's text"); return; }
     unsigned held = 0;
     for (int player = 0; player < 2; player++) {
         HostPad pad = {0};
@@ -401,6 +416,9 @@ static void page_right(MenuPage *p, int index) { page_step(p, index, 1); }
 static void page_accept(MenuPage *p, int index)
 {
     if (screen == CONTROLS) { controls_settings_accept(p, index); return; }
+    if (!screen && effects_row >= 0 && index == effects_row) { want_effects = 1; menu_page_close(p); return; }
+    if (!screen && mouse_row >= 0 && index == mouse_row) { want_mouse = 1; menu_page_close(p); return; }
+    if (!screen && language_row >= 0 && index == language_row) { want_language = 1; menu_page_close(p); return; }
     if (!screen && controls_row >= 0 && index == controls_row) {
         menu_play("S_SELECT");
         controls_settings_open();
@@ -424,13 +442,14 @@ static void page_draw(MenuPage *p)
     MenuStyle style = menu_page_style(p, MENU_STYLE_OFF);
     char legend[96];
     int width = 0;
-    for (int i = 0; i < tab_count; i++) width += menu_text_width(tab_labels[tabs[i]], &style) + 16;
+    for (int i = 0; i < tab_count; i++) width += menu_text_width(port_translate_text(tab_labels[tabs[i]]), &style) + 16;
     int x = 256 - width / 2;
     for (int i = 0; i < tab_count; i++) {
-        int w = menu_text_width(tab_labels[tabs[i]], &style) + 16;
+        const char *tl = port_translate_text(tab_labels[tabs[i]]);
+        int w = menu_text_width(tl, &style) + 16;
         tab_left[i] = x, tab_right[i] = x + w;
-        char label[24];
-        snprintf(label, sizeof label, i == tab ? "[%s]" : "%s", tab_labels[tabs[i]]);
+        char label[48];
+        snprintf(label, sizeof label, i == tab ? "[%s]" : "%s", tl);
         MenuStyle shown = menu_page_style(p, i == tab ? MENU_STYLE_SELECTED : MENU_STYLE_OFF);
         menu_draw_text(MENU_CENTRE, x + w / 2, 62, label, &shown);
         x += w;
@@ -495,7 +514,11 @@ void port_pc_settings(void)
         loaded = 1;
     }
     for (int i = 0; i < ROWS; i++) rows[i].opened = rows[i].selected;
+    want_language = want_effects = want_mouse = 0;
     menu_page_run(&page);
+    if (want_effects) { want_effects = 0; port_effects_menu(); }
+    else if (want_mouse) { want_mouse = 0; port_mouse_menu(); }
+    else if (want_language) { want_language = 0; port_language_menu(); }
 }
 
 /* OPTIONS' rows (patched func_001F0160): row 0 is this page; the game's table has an unused

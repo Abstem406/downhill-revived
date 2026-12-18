@@ -870,3 +870,76 @@ PATCHES['unsorted/0016C0C8.c'] = PATCHES.get('unsorted/0016C0C8.c', []) + [
      'extern void port_loop_frame(int);\nextern void hle_online_loop_frame(void);\n'
      'void func_0016C0C8(Obj *obj)\n{\n    port_loop_frame(1);\n    hle_online_loop_frame();'),
 ]
+
+# Translations: every line the game draws goes through one of these three wrappers. They
+# translate before measuring (so centring and right alignment use the translated width) and
+# before drawing. port_translate_text (port/hle/lang.c) returns the line unchanged when the
+# selected language has no entry for it, so English is the fallback.
+PATCHES['unsorted/0020F9A8.c'] = [
+    ('text', 'extern void func_0020FBB0(int, int, int);',
+     'extern void func_0020FBB0(int, int, char *);\nextern const char *port_translate_text(const char *);'),
+    ('text', 'void func_0020F9A8(int index, int arg1, int width, int height, int arg4) {',
+     'void func_0020F9A8(int index, int arg1, int width, int height, const char *arg4) {'),
+    ('text', 'func_0020FBB0(index, arg1, arg4);',
+     'func_0020FBB0(index, arg1, (char *)port_translate_text(arg4));'),
+]
+PATCHES['unsorted/0020F9F0.c'] = [
+    ('text', 'extern int func_0020F860(int, int);\nextern void func_0020FBB0(int, int, int);',
+     'extern int func_0020F860(int, char *);\nextern void func_0020FBB0(int, int, char *);\n'
+     'extern const char *port_translate_text(const char *);'),
+    ('text', 'void func_0020F9F0(int index, int arg, int x, int y, int extra) {',
+     'void func_0020F9F0(int index, int arg, int x, int y, const char *extra) {'),
+    ('text', '    left = (x << 4) - (func_0020F860(index, extra) >> 1);',
+     '    const char *translated = port_translate_text(extra);\n'
+     '    left = (x << 4) - (func_0020F860(index, (char *)translated) >> 1);'),
+    ('text', '    func_0020FBB0(index, arg, extra);',
+     '    func_0020FBB0(index, arg, (char *)translated);'),
+]
+PATCHES['unsorted/0020FA98.c'] = [
+    ('text', 'extern int func_0020F860(int, int);\nextern void func_0020FBB0(int, int, int);',
+     'extern int func_0020F860(int, char *);\nextern void func_0020FBB0(int, int, char *);\n'
+     'extern const char *port_translate_text(const char *);'),
+    ('text', 'void func_0020FA98(int index, int value, int x, int y, int mode) {',
+     'void func_0020FA98(int index, int value, int x, int y, const char *mode) {'),
+    ('text', '    width = (x << 4) - func_0020F860(index, mode);',
+     '    const char *translated = port_translate_text(mode);\n'
+     '    width = (x << 4) - func_0020F860(index, (char *)translated);'),
+    ('text', '    func_0020FBB0(index, value, mode);',
+     '    func_0020FBB0(index, value, (char *)translated);'),
+]
+
+# Accented letters without a second font: the translation loader writes a mark code (1 acute,
+# 2 tilde, 3 diaeresis) before its base letter, and the game's own font draws the mark above the
+# letter with its existing punctuation glyph. The width is the base letter's (the marks are
+# skipped by the measurement).
+PATCHES['unsorted/0020F860.c'] = PATCHES.get('unsorted/0020F860.c', []) + [
+    ('text', '        char c = *text;\n',
+     '        char c = *text;\n        if ((unsigned char)c >= 1 && (unsigned char)c <= 3) { text++; continue; }\n'),
+]
+PATCHES['unsorted/0020FBB0.c'] = PATCHES.get('unsorted/0020FBB0.c', []) + [
+    ('text', '        default:\n            adjust = func_0020FDB0(index, arg1, (unsigned char)*s);\n            break;',
+     '        case 1: case 2: case 3: {\n'
+     '            int mark_x = font->x10, mark_y = font->x12;\n'
+     '            font->x10 = (unsigned short)(mark_x + 8);\n'
+     '            font->x12 = (unsigned short)(mark_y - 8);\n'
+     '            func_0020FDB0(index, arg1, *s == 1 ? \'\\\'\' : *s == 2 ? \'^\' : \'"\');\n'
+     '            font->x10 = (unsigned short)mark_x;\n'
+     '            font->x12 = (unsigned short)mark_y;\n'
+     '            adjust = 0;\n'
+     '            break;\n'
+     '        }\n'
+     '        default:\n            adjust = func_0020FDB0(index, arg1, (unsigned char)*s);\n            break;'),
+]
+
+# The shell's other text drawer (func_001F5398) is used by the rider and shop panels. Wrap its
+# string argument so those panels get the same translation as the text engine.
+PATCHES['unsorted/001EB1D8.cpp'] = PATCHES.get('unsorted/001EB1D8.cpp', []) + [
+    ('text', 'extern void func_001F5398(int, int, int, int, int, char *, int);',
+     'extern void func_001F5398(int, int, int, int, int, char *, int);\n'
+     'extern "C" const char *port_translate_text(const char *);\n'
+     'static inline void port_f5398(int a, int b, int c, int d, int e, char *f, int g) {\n'
+     '    func_001F5398(a, b, c, d, e, (char *)port_translate_text(f), g);\n'
+     '}\n'
+     '#define func_001F5398(a, b, c, d, e, f, g) port_f5398(a, b, c, d, e, f, g)'),
+]
+

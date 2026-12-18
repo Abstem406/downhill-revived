@@ -258,6 +258,12 @@ static int native_present_draw(Native *n, DhdrSurface *surface, unsigned w, unsi
     r.cut[3] = cut.bottom > (int)h ? (int)h : cut.bottom;
     r.window_w = w; r.window_h = h;
     r.resize = resize;
+    extern volatile float host_effect_speed, host_effect_focus;
+    extern volatile float host_effect_sharpen, host_effect_bloom;
+    r.sharpen = host_effect_sharpen;
+    r.focus = host_effect_focus;
+    r.speed = host_effect_speed;
+    r.bloom = host_effect_bloom;
     int drawn = dhdr_native_present(n->r, surface, &r);
     if (drawn < 0) {
         n->present_failed = 1;

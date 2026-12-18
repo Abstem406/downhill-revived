@@ -238,6 +238,16 @@ int gamepad_thread_start(void)
         return 0;
     }
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");  /* the window may not have the focus */
+#if defined(__linux__) && !defined(__ANDROID__)
+    /* SDL's libusb HIDAPI walks the USB sysfs tree; one unresponsive device can block that read
+       before the front end ever draws (a black window). The hidraw backend still drives the pads;
+       DHD_HIDAPI_LIBUSB=1 brings libusb back. */
+    const char *libusb = getenv("DHD_HIDAPI_LIBUSB");
+    if (!libusb || !*libusb || !strcmp(libusb, "0") || !strcmp(libusb, "off") || !strcmp(libusb, "false")) {
+        SDL_SetHint(SDL_HINT_HIDAPI_LIBUSB, "0");
+        fprintf(stderr, "controller: SDL libusb HIDAPI off (hidraw handles the pads)\n");
+    }
+#endif
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
         fprintf(stderr, "controller: SDL didn't start (%s); no controllers (the keyboard still plays)\n", SDL_GetError());
         SDL_SetAtomicInt(&running, -1);

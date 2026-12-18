@@ -258,3 +258,24 @@ void rpc_sound2(int fno, void *send, int ssize, void *recv, int rsize);
 void sound_tick(void); /* sound.c: one frame of game time (finding 022) */
 
 #endif
+
+/* language_menu.c: the language chooser (PC SETTINGS > Language) */
+void port_language_menu(void);
+/* lang.c (module): the text hook's translation; lang_host.c (native): the files and lookup. */
+const char *port_translate_text(const char *text);
+void host_settings_directory(char *out, size_t size);
+void lang_load(void);
+const char *lang_lookup(const char *text);
+const char *lang_lookup_prefix(const char *text, size_t *used);
+void lang_key_text(const char *in, char *out, size_t size);
+int lang_language_count(void);
+const char *lang_language_name(int index);
+int lang_language_current(void);
+void lang_language_select(int index);
+
+/* mouse_ride.c: the mouse's left stick and buttons, merged into player 1's pad while riding. */
+void mouse_ride_merge(HostPad *out, int riding, double now);
+
+/* effects_menu.c / mouse_menu.c: pages of the PC settings */
+void port_effects_menu(void);
+void port_mouse_menu(void);

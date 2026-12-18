@@ -58,7 +58,7 @@ fn all() -> Vec<(&'static str, usize, usize, Vec<Field>)> {
                                     self_copies: u64, self_copy_px: u64, copies: u64, copy_px: u64, imports: u64,
                                     import_px: u64, two_pass_draws: u64 }),
         fields!(DhdrPresentRect { rect: [f32; 4], cut: [i32; 4], window_w: u32, window_h: u32, resize: u32,
-                                  fill: u32 }),
+                                  fill: u32, sharpen: f32, focus: f32, speed: f32, bloom: f32 }),
     ]
 }
 
@@ -109,7 +109,7 @@ fn sizes_the_header_documents() {
     assert_eq!(size_of::<DhdrWindow>(), 24);
     assert_eq!(size_of::<DhdrExactStats>(), 48);
     assert_eq!(size_of::<DhdrPictureResult>(), 80);
-    assert_eq!(size_of::<DhdrPresentRect>(), 48);
+    assert_eq!(size_of::<DhdrPresentRect>(), 64);
     assert_eq!(size_of::<DhdrDeviceDesc>(), 24 + PTR);
     assert_eq!(size_of::<DhdrCommand>(), 168 + 3 * PTR);
     assert_eq!(size_of::<DhdrConvert>(), 1640 + PTR);

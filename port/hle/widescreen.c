@@ -155,8 +155,82 @@ void host_widescreen_init(void)
    keep -111, which leaves the corner past the left side up to 5.9:1 (more than the 4:1 cap). Further
    along the line the vertex crosses the camera's plane (between -111 and -116) and the panel is
    drawn mirrored across the picture, over the rider, from about 2:1 on (finding 154). */
+/* Speed blur (v1) and the present pass's other effects: the rider's world position (the view's
+   rider at D_0037EA60 + 0x2B4, that rider's body at +0x792C and the position at the body's +0x10)
+   is sampled once a field. Only the rider's translation counts: turning the view does not change
+   the effect. DHD_MOTION_BLUR (0..200%), DHD_MOTION_FOCUS (50..150%), DHD_SHARPEN and DHD_BLOOM
+   (0..100%) are read each field, so a menu change applies at once. Menus and the pause leave the
+   blur at zero but keep sharpening and bloom. */
+static float motion_px, motion_py, motion_pz, motion_speed;
+static int motion_pos_valid;
+/* A percentage setting; the old Off/Low/Medium/High words still work. */
+static int effect_percent(const char *name, int fallback, int lo, int hi)
+{
+    const char *v = getenv(name);
+    int n = fallback;
+    if (v && *v) {
+        if (!strcmp(v, "off") || !strcmp(v, "Off")) n = 0;
+        else if (!strcmp(v, "low") || !strcmp(v, "Low")) n = 35;
+        else if (!strcmp(v, "medium") || !strcmp(v, "Medium")) n = 70;
+        else if (!strcmp(v, "high") || !strcmp(v, "High")) n = 110;
+        else n = atoi(v);
+    }
+    if (n < lo) n = lo; else if (n > hi) n = hi;
+    return n;
+}
+/* A pointer the game keeps in PS2 RAM at its host address (the port maps RAM at PS2_RAM_BASE). */
+static int motion_ram_pointer(uint32_t p)
+{
+    return p >= PS2_RAM_BASE && p + 0x1000u < PS2_RAM_BASE + PS2_RAM_SIZE;
+}
+static void motion_blur_field(void)
+{
+    float amount = effect_percent("DHD_MOTION_BLUR", 70, 0, 200) / 100.0f;
+    float focus = effect_percent("DHD_MOTION_FOCUS", 100, 50, 150) / 100.0f;
+    float sharpen = effect_percent("DHD_SHARPEN", 0, 0, 100) / 100.0f * 0.8f;
+    float bloom = effect_percent("DHD_BLOOM", 0, 0, 100) / 100.0f;
+    int riding = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x29E290) != 0;
+    int phase = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x43F348);
+    /* The race's running phases only: the countdown, the flyby, the results and the pause keep
+       the picture sharp (the HUD and its text are drawn there too). */
+    if (!riding || phase < 2 || phase > 3 || amount <= 0) {
+        motion_pos_valid = 0;
+        motion_speed = 0;
+        host_service_effects(0, focus, sharpen, bloom);
+        return;
+    }
+    /* Read the rider only while riding: in the menus those pointers go stale. */
+    uint32_t rider = *(volatile uint32_t *)(uintptr_t)(PS2_RAM_BASE + 0x37EA60 + 0x2B4);
+    uint32_t body = motion_ram_pointer(rider) ? *(volatile uint32_t *)(uintptr_t)(rider + 0x792C) : 0;
+    const volatile float *rp = motion_ram_pointer(body)
+        ? (const volatile float *)(uintptr_t)(body + 0x10) : NULL;
+    if (!rp) {
+        motion_pos_valid = 0;
+        motion_speed = 0;
+        host_service_effects(0, focus, sharpen, bloom);
+        return;
+    }
+    float px = rp[0], py = rp[1], pz = rp[2];
+    float target = 0;
+    if (motion_pos_valid) {
+        float dx = px - motion_px, dy = py - motion_py, dz = pz - motion_pz;
+        float dist = sqrtf(dx * dx + dy * dy + dz * dz);
+        if (dist < 50.0f) target = dist;  /* 50: a respawn/cut, not motion */
+    }
+    motion_px = px; motion_py = py; motion_pz = pz; motion_pos_valid = 1;
+    /* Smooth the per-field distance so bumps and the first field of a jump do not flicker. */
+    motion_speed += (target - motion_speed) * 0.18f;
+    if (motion_speed < 0.05f) motion_speed = 0;
+    float speed = motion_speed * 0.009f * amount;
+    float limit = 0.026f * amount;
+    if (limit > 0.050f) limit = 0.050f;
+    if (speed > limit) speed = limit;
+    host_service_effects(speed, focus, sharpen, bloom);
+}
+
 void host_widescreen_vsync(void)
 {
+    motion_blur_field();
     if (!widescreen || *(volatile uint16_t *)(uintptr_t)(PS2_RAM_BASE + 0xA095D0) != 2) return;
     volatile uint32_t *top = (volatile uint32_t *)(uintptr_t)(PS2_RAM_BASE + 0xA095D0);
     volatile uint32_t *bottom = (volatile uint32_t *)(uintptr_t)(PS2_RAM_BASE + 0xA09610);

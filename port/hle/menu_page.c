@@ -71,7 +71,7 @@ static void set_text(Item *item, short id, const char *string)
 
 static void footer(MenuPage *p)
 {
-    if (p->footer) set_text(&MENU(p, X_FOOTER, Item), 1, p->footer);  /* any id: the string is drawn */
+    if (p->footer) set_text(&MENU(p, X_FOOTER, Item), 1, port_translate_text(p->footer));  /* any id: the string is drawn */
     else set_text(&MENU(p, X_FOOTER, Item), TEXT_PREV_NEXT, NULL);
 }
 
@@ -142,7 +142,7 @@ static void slot_update(void *menu)  /* slot 5, as func_0015E750: the page, then
     func_0018DC20(menu);
     if (p->hint && *p->hint) {  /* its own line above the legend, in the legend's style */
         MenuStyle s = menu_page_style(p, MENU_STYLE_OFF);
-        menu_draw_text(MENU_CENTRE, MENU(p, X_FOOTER, Item).x, FOOTER_Y - HINT_ABOVE, p->hint, &s);
+        menu_draw_text(MENU_CENTRE, MENU(p, X_FOOTER, Item).x, FOOTER_Y - HINT_ABOVE, port_translate_text(p->hint), &s);
     }
     if (p->draw) p->draw(p);
 }
@@ -208,8 +208,11 @@ static int add(MenuPage *p, const char *text, int enabled, int kind)
 {
     int row = menu_page_rows(p);
     if (row >= MENU_PAGE_ROWS) return -1;
+    char stable[MENU_PAGE_TEXT];
+    snprintf(stable, sizeof stable, "%s", port_translate_text(text));
+    snprintf(p->text[row], MENU_PAGE_TEXT, "%s", stable);
     p->kind[row] = (unsigned char)kind;
-    func_0018E408(p->menu, text, enabled);
+    func_0018E408(p->menu, p->text[row], enabled);
     return row;
 }
 
@@ -232,7 +235,10 @@ int menu_page_value(MenuPage *p, const char *label, const char *value, int arrow
 {
     int row = menu_page_rows(p);
     if (row >= MENU_PAGE_ROWS) return -1;
-    value_text(p->text[row], label, value, arrows);
+    const char *tl = port_translate_text(label);
+    char tv[MENU_PAGE_TEXT];
+    snprintf(tv, sizeof tv, "%s", port_translate_text(value));
+    value_text(p->text[row], tl, tv, arrows);
     p->arrows[row] = (unsigned char)arrows;
     return add(p, p->text[row], 1, MENU_ROW_VALUE);
 }
@@ -240,7 +246,10 @@ int menu_page_value(MenuPage *p, const char *label, const char *value, int arrow
 void menu_page_value_set(MenuPage *p, int row, const char *label, const char *value, int arrows)
 {
     if (row < 0 || row >= menu_page_rows(p) || row >= MENU_PAGE_ROWS) return;
-    value_text(p->text[row], label, value, arrows);
+    const char *tl = port_translate_text(label);
+    char tv[MENU_PAGE_TEXT];
+    snprintf(tv, sizeof tv, "%s", port_translate_text(value));
+    value_text(p->text[row], tl, tv, arrows);
     p->arrows[row] = (unsigned char)arrows;
 }
 

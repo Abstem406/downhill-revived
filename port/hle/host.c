@@ -17,6 +17,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdatomic.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1083,6 +1084,7 @@ void host_pad_device(int port, HostPad *out)
                                                                                                            : BUTTON_ICONS_GAME,
                             follow ? controls_layout(CONTROL_PAD1) : NULL);
         keyboard_merge(out);
+        mouse_ride_merge(out, riding_controls(), host_seconds());
         touch_host_merge(out);  /* the touch controls (touch_host.c, finding 141) */
     }
     out->connected = (uint8_t)(connected || port == 0);  /* player 1 always has the keyboard */
@@ -1149,6 +1151,23 @@ static void settings_set(const char *name, const char *value)
     host_putenv_s(name, value);
 }
 
+void host_settings_directory(char *out, size_t size)
+{
+    const char *data = getenv("DHD_DATA_DIR");
+    if (data && *data) {
+        snprintf(out, size, "%s", data);
+        size_t n = strlen(out);
+        if (n && out[n - 1] != '/' && out[n - 1] != '\\' && n + 1 < size) out[n++] = '/', out[n] = 0;
+        return;
+    }
+    settings_path(out, size);
+    char *slash = strrchr(out, '/');
+    char *backslash = strrchr(out, '\\');
+    if (backslash && (!slash || backslash > slash)) slash = backslash;
+    if (slash) slash[1] = 0;
+    else snprintf(out, size, "./");
+}
+
 void host_settings_load(void)
 {
     char path[HOST_PATH_MAX], name[64];
@@ -1168,6 +1187,7 @@ void host_settings_load(void)
         at += n + (at[n] == ',');
     }
     hle_log("settings:%s\n", *settings_seen ? settings_seen : " (none)");
+    lang_load();  /* DHD_LANGUAGE and lang/<code>.txt */
     /* The install id for the online hello (finding 161; port/net/net.c): made once and kept in
        dhd.ini. Set straight into the environment, never through settings_set: dhd.log, which
        players post, must not show it (whoever copied it could get its player banned). */
@@ -1855,3 +1875,74 @@ int host_frame_video(double aspect, int flat_limit)
 #include "../include/guest.h"
 void host_service_host_backtrace(void) { host_backtrace(); }
 int host_service_host_game_options_read(uint32_t a0, uint32_t a1) { return host_game_options_read((char *)GUEST(a0), a1); }
+
+/* Video effects: written by the game thread (widescreen.c), read by the native present. */
+volatile float host_effect_speed, host_effect_focus = 1.0f, host_effect_sharpen, host_effect_bloom;
+void host_service_effects(float speed, float focus, float sharpen, float bloom)
+{
+    host_effect_speed = speed;
+    host_effect_focus = focus;
+    host_effect_sharpen = sharpen;
+    host_effect_bloom = bloom;
+}
+
+static int footer_words(const char *text, char *out, size_t size)
+{
+    if (!(strstr(text, "PREV") && strstr(text, "NEXT")) &&
+        !(strstr(text, "SELECT") && strstr(text, "BACK"))) return 0;
+    static const struct { const char *en, *es; } words[] = {
+        {"PREV", "ANT"}, {"NEXT", "SIG"}, {"SELECT", "SELECCIONAR"}, {"BACK", "VOLVER"},
+        {"START", "EMPEZAR"}, {"CHANGE", "CAMBIAR"}, {"CONTINUE", "CONTINUAR"},
+        {"CANCEL", "CANCELAR"}, {"MORE", "MAS"},
+    };
+    size_t at = 0;
+    const char *p = text;
+    while (*p && at + 1 < size) {
+        if (isalpha((unsigned char)*p)) {
+            const char *start = p;
+            while (isalpha((unsigned char)*p)) p++;
+            size_t n = (size_t)(p - start);
+            const char *replacement = NULL;
+            for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
+                if (strlen(words[i].en) == n && !SDL_strncasecmp(start, words[i].en, n)) replacement = words[i].es;
+            const char *from = replacement ? replacement : start;
+            size_t m = replacement ? strlen(replacement) : n;
+            if (at + m >= size) m = size - at - 1;
+            memcpy(out + at, from, m);
+            at += m;
+        } else
+            out[at++] = *p++;
+    }
+    out[at] = 0;
+    return 1;
+}
+
+int host_service_translate(uint32_t source, uint32_t dest, int size)
+{
+    const char *text = (const char *)GUEST(source);
+    if (!dest || size <= 0) return 0;
+    const char *translation = lang_lookup(text);
+    size_t used = 0;
+    if (!translation) translation = lang_lookup_prefix(text, &used);
+    char base[1024];
+    int found = translation != NULL;
+    if (translation) {
+        if (used) snprintf(base, sizeof base, "%s%s", translation, text + used);
+        else snprintf(base, sizeof base, "%s", translation);
+    } else if (footer_words(text, base, sizeof base)) found = 1;
+    else snprintf(base, sizeof base, "%s", text);
+    lang_key_text(base, (char *)GUEST(dest), (size_t)size);
+    static int trace = -1;
+    if (trace < 0) trace = getenv("DHD_LANG_TRACE") != NULL;
+    if (trace && found) hle_log("lang: %s -> %s\n", text, base);
+    return 1;
+}
+
+int host_service_language_count(void) { return lang_language_count(); }
+int host_service_language_current(void) { return lang_language_current(); }
+void host_service_language_name(int index, uint32_t out, int size)
+{
+    if (!out || size <= 0) return;
+    snprintf((char *)GUEST(out), (size_t)size, "%s", lang_language_name(index));
+}
+void host_service_language_set(int index) { lang_language_select(index); }
