@@ -1,6 +1,6 @@
 // One lobby and its race. Lobby control is JSON; the race is binary frames relayed to the other
 // racers through the SFU; this object owns lobby and signaling. Protocol: docs/online-protocol.md.
-import { Realtime, Turn, TURN_TTL_S, type SfuSession, type SfuSecrets } from "./sfu";
+import { Realtime, Turn, TURN_TTL_S, clientChannels, type Allocation, type SfuSession, type SfuSecrets } from "./sfu";
 import { DurableObject } from "cloudflare:workers";
 import { LISTING_REFRESH_MS, type LobbyEntry } from "./lobbies";
 import {
@@ -37,11 +37,31 @@ import {
 
 /** A racer's Realtime setup, from the race's start message to its channels acknowledged, has
     this long (SFU_SETUP_MS overrides it); one not done by then is out of the race (finding 158,
-    release review round 2). Measured setups take 0.2-0.5 s over UDP and 2.4-3.1 s through the
-    TURN fallback; ten racers' subscriptions are 90 serialized API calls more. 25 s leaves room for
-    those and for one call that runs into its 15 s timeout, and ends before the game's 30 s wait
-    for the others' rides (port/hle/online.c), which travel over the released channels. */
+    release review round 2). A member connected before its grid locked has nothing left to do but
+    acknowledge (finding 177); a newcomer's own session takes 0.7-1.5 s over UDP and about 3 s
+    through the TURN fallback, then its pairs' calls, SUBSCRIBE_PARALLEL at once per subscriber.
+    25 s leaves room for one call that runs into its 15 s timeout, and ends before the game's 30 s
+    wait for the others' rides (port/hle/online.c), which travel over the released channels. */
 const SFU_SETUP_MS = 25_000;
+/** A racer whose own Realtime connection isn't up this long after the race's start message (no
+    sfu_connected: UDP and the TURN fallback both failed, or the game never offered) leaves the race
+    alone (SFU_CONNECT_MS overrides it). Without this, every other racer waited for its channels:
+    a game reports sfu_ready only with every racer's channels, so at SFU_SETUP_MS the whole race
+    was out (0.7.12, rooms of 4-7 players, 2026-11-06). The others hear `left`, stop expecting it
+    and release. Measured between a PC and a Mac on 2026-11-07 (finding 175): from the SFU's answer
+    to connected, UDP 0.69-1.46 s (92 setups) and TURN over TLS 2.9-3.2 s (2 s of UDP first). A
+    racer's own session and TURN credentials don't wait in the room's SFU queue (onSfu), so that
+    holds in a full room too: at most about 4 s from the start message; 10 s keeps 2.5 times that
+    and shortens the others' wait on the load screen for a racer who never connects (15 s before). */
+const SFU_CONNECT_MS = 10_000;
+/** A subscriber's subscription calls run this many at once (finding 177, question C: concurrent
+    datachannels/new calls on one connected session all succeeded against the real API). */
+const SUBSCRIBE_PARALLEL = 4;
+/** A member may start this many Realtime sessions (sfu_offer) in SFU_OFFER_WINDOW_MS: one when it
+    joins, and a new one after a failure, a lost connection or a TURN renewal (finding 177). Each
+    costs API calls on the others' sessions too. */
+const SFU_OFFERS = 6;
+const SFU_OFFER_WINDOW_MS = 300_000;
 /** Sent to a racer whose Realtime setup failed or ran out of time; it is out of the race (the room
     stays). The footer holds about 45 characters. */
 const SFU_FAILED_MESSAGE = "Realtime connection failed: out of the race.";
@@ -66,9 +86,15 @@ const CLEANUP_FIRST_MS = 5_000;
 const CLEANUP_MAX_MS = 300_000;
 /** A session's channels are given up after an hour, as a TURN credential is. Cloudflare documents
     no end for a connected DataChannel-only session (Realtime SFU limits: only a session that lost
-    its connection ends, after 30 s), and a game drops its association at the race's end, so only
-    a modified one keeps it that long. */
+    its connection ends, after 30 s); a session whose close failed belongs to a member who left or
+    replaced it, and its game dropped that association, so it ends 30 s later anyway. */
 const SFU_CLEANUP_MS = TURN_TTL_S * 1000;
+/** A subscription whose close failed (Allocation.closeAt) is tried again by the subscription pass
+    on the CLEANUP_FIRST_MS schedule (5, 10, 20, 40 s), this many times. Then, if it still forwards a
+    live publication to a member outside the race (egress Realtime bills), that member's session is
+    reset: its game drops the association and Cloudflare ends the session with its connection,
+    whatever the API answers. One that leads nowhere live is forgotten (finding 179). */
+const CLOSE_RETRIES = 4;
 
 /** A claimed room nobody joined is dropped after this long. */
 const UNUSED_ROOM_MS = 60_000;
@@ -83,6 +109,8 @@ const REJOIN_GRACE_MS = 20_000;
     close. Only the game holding the member's rejoin token takes it back, and that game has already
     given the old socket up. */
 const REPLACED_CLOSE = 1000;
+/** A hello feature (finding 175): see Member.raceRejoin. */
+const FEATURE_RACE_REJOIN = "race_rejoin";
 
 /** A member's rejoin token (finding 137): 16 random bytes in hex, sent only to that member's game
     in its welcome. Its rejoin hello sends it back and gets the member again; nothing else does. */
@@ -110,12 +138,29 @@ interface Member {
   /** The rejoin token (rejoinToken): only a hello with it takes this member back. Members made
       before tokens have none; their games (older releases) are below MIN_VERSION. */
   token?: string;
+  /** The hello listed FEATURE_RACE_REJOIN: this game keeps racing over the SFU while its room
+      connection is down and rejoins its race (finding 175). Older games drop their SFU with the
+      socket, so a drop in their race still takes them out of it at once. */
+  raceRejoin?: boolean;
+  /** This member's Realtime session for its whole stay in the room (finding 177): made from its
+      game's sfu_offer when it joins, kept across races with its two publications and its
+      subscriptions; closed when the member leaves, when it fails, or when the game offers again
+      (a new session replaces it). */
   sfu?: SfuSession;
-  sfuRace?: number;
-  sfuReady?: boolean;
-  /** The race this member got TURN credentials for (one mint per member per race), and their
-      username, kept to revoke them; neither ever goes to a client but its own sfu_turn. */
-  turnRace?: number;
+  /** Counts this member's offers: work begun for an older session is dropped when it ends. */
+  sfuAttempt?: number;
+  /** When this member's recent offers came (at most SFU_OFFERS in SFU_OFFER_WINDOW_MS). */
+  sfuOffers?: number[];
+  /** sfu_connected came for the current session (set on arrival, before its publication). */
+  sfuConnected?: boolean;
+  /** The race (startAt) this member acknowledged its channels for (sfu_ready). */
+  sfuReadyRace?: number;
+  /** The race (startAt) whose sfu_ready this member got: one per race, again only after a new
+      session. Stored with the room (finding 175). */
+  releasedRace?: number;
+  /** The session (its sfuAttempt) this member got TURN credentials for (one mint per session), and
+      their username, kept to revoke them; neither ever goes to a client but its own sfu_turn. */
+  turnAttempt?: number;
   turnUser?: string;
   /** When those credentials end by themselves (their TTL). */
   turnUntil?: number;
@@ -137,9 +182,14 @@ interface Race {
   startAt: number;
   /** Racers whose Realtime setup isn't done at this time are out of the race (SFU_SETUP_MS). */
   sfuBy?: number;
+  /** Racers whose own Realtime connection isn't up at this time leave alone (SFU_CONNECT_MS). */
+  sfuConnectBy?: number;
   /** The racers' traffic was released (sfu_ready sent). */
   sfuReleased?: boolean;
+  /** The start message's players, kept for a racer whose rejoin missed the start (finding 175). */
+  players?: StartPlayer[];
 }
+interface StartPlayer { slot: number; memberId: number; name: string; rider: number; bike: number; }
 
 interface RoomState {
   session?: boolean;
@@ -397,12 +447,17 @@ export class Room extends DurableObject<Env> {
     const isHost = st.hostId === me.id;
 
     if (m.type.startsWith("sfu_")) {
-      // Serialize across external awaits without holding the DO input gate.
-      const run = this.sfuQueue.then(() => this.onSfu(ws, me, m));
-      this.sfuQueue = run.then(() => {}, () => {});
-      const failed = await run.catch(() => undefined);
-      // Out of the race outside the queue: its end (closeRace) waits for the queue.
-      if (failed) await this.retireSfu(failed.ids, failed.startAt);
+      // Serialize across external awaits without holding the DO input gate. What touches only this
+      // member's own session runs at once, in parallel with the others' (2026-11-07, finding 175):
+      // its publish (sfu_connected; 7 racers' publishes took 6 s one after another in the queue),
+      // its TURN credentials, its acknowledgement and its first session (the last racers' answers
+      // and a TURN racer's credentials came seconds late behind the others' work). A session made
+      // for an offer that a newer one replaced is dropped (onSfu's attempt checks). An offer that
+      // replaces a session stays in the queue: the old one's channels close first.
+      const own = m.type !== "sfu_offer" || !me.sfu;
+      const run = own ? this.onSfu(ws, me, m) : this.sfuQueue.then(() => this.onSfu(ws, me, m));
+      if (!own) this.sfuQueue = run.then(() => {}, () => {});
+      if (await run.catch(() => false)) await this.sfuFailed([me.id]);
       return;
     }
     switch (m.type) {
@@ -468,7 +523,6 @@ export class Room extends DurableObject<Env> {
         for (const x of st.members) x.ready = false;
         this.rebuildRace();
         this.broadcast({ type: "ended" });
-        await this.closeRaceSfu(st);
         return this.changed();
       case "leave":
         await this.leave(me.id, "leave");
@@ -494,9 +548,18 @@ export class Room extends DurableObject<Env> {
     await this.dropSocket(ws, true);
   }
 
+  /** A cleanup pass runs (retryCleanup): the alarm starts no second one meanwhile. */
+  private cleaning = false;
+
   async alarm(): Promise<void> {
     const now = Date.now();
-    await this.retryCleanup(now);
+    // In the background (finding 175): the alarm awaited the pass, which waits for the SFU queue
+    // and makes its own API calls (5.4 s each for a gone session's close), so the setup checks
+    // below ran a minute late (room SHCF93: "setup after 68271 ms").
+    if (!this.cleaning) {
+      this.cleaning = true;
+      this.ctx.waitUntil(this.retryCleanup(now).finally(() => { this.cleaning = false; }));
+    }
     let pending = 0;
     for (const ws of this.ctx.getWebSockets()) {
       const info = ws.deserializeAttachment() as SocketInfo | null;
@@ -531,12 +594,29 @@ export class Room extends DurableObject<Env> {
       if (at !== Infinity) await this.ctx.storage.setAlarm(Math.max(now, at));
       return;
     }
-    // Realtime setup not done in time (SFU_SETUP_MS): those racers are out, the rest go on.
     const race = st.race;
-    if (race && !race.sfuReleased && race.sfuBy != null && now >= race.sfuBy) {
+    // A pass that an eviction cut short, or a pair still missing for the coming or running race.
+    if (this.sfuWork()) void this.subscribePass();
+    // A racer whose own connection isn't up (SFU_CONNECT_MS) leaves alone; the others then release.
+    if (race && !race.sfuReleased && race.sfuConnectBy != null && now >= race.sfuConnectBy) {
+      race.sfuConnectBy = undefined;
+      const racers = st.members.filter(x => this.inRace(st, x.id));
+      const lost = racers.filter(x => !(x.sfuConnected || x.sfu?.phase === "ready"));
+      console.log(`room ${st.code}: Realtime setup after ${now - race.startAt + START_LEAD_MS} ms: ` + racers.map(x =>
+        `${x.id}${x.region ? "/" + x.region : ""}:${!x.sfu ? "no-session" : x.sfuReadyRace === race.startAt ? "ready" :
+          x.sfuConnected || x.sfu.phase === "ready" ? "connected" : x.turnAttempt === x.sfuAttempt ? "turn" : "offered"}`).join(" "));
+      if (lost.length) await this.retireSfu(lost.map(x => x.id), race.startAt, false);
+      else await this.save();  // the check is done: not again after an eviction (finding 175)
+    }
+    // Every racer ready but no release yet (a reconcile that never asked again, finding 175):
+    // asked again each tick; releaseSfu does nothing until every racer is ready.
+    if (race && st.race === race && !race.sfuReleased) this.releaseSfu(st);
+    // Realtime setup not done in time (SFU_SETUP_MS): those racers are out, the rest go on; a
+    // connected one's channels never opened, so its game starts a new session.
+    if (race && st.race === race && !race.sfuReleased && race.sfuBy != null && now >= race.sfuBy) {
       const late = st.members.filter(x => this.inRace(st, x.id) &&
-        !(x.sfuRace === race.startAt && x.sfuReady && x.sfu?.phase === "ready")).map(x => x.id);
-      if (late.length) await this.retireSfu(late, race.startAt);
+        !(x.sfuReadyRace === race.startAt && x.sfu?.phase === "ready")).map(x => x.id);
+      if (late.length) await this.retireSfu(late, race.startAt, true);
     }
     if (st.session) {
       if (st.race?.finishEndsAt != null && now >= st.race.finishEndsAt) {
@@ -570,7 +650,7 @@ export class Room extends DurableObject<Env> {
   /** The next ping, or the countdown's end if that is sooner. */
   private nextAlarm(st: RoomState, now: number): number {
     const ping = now + PING_INTERVAL_MS;
-    const sfuBy = st.race && !st.race.sfuReleased ? st.race.sfuBy : null;
+    const sfuBy = st.race && !st.race.sfuReleased ? Math.min(st.race.sfuBy ?? Infinity, st.race.sfuConnectBy ?? Infinity) : null;
     if (st.session) return Math.min(ping, ...[st.countdownEndsAt, st.nextRaceAt, st.race?.finishEndsAt, sfuBy]
       .filter((x): x is number => x != null).map(x => Math.max(now, x)));
     const at = st.countdownEndsAt != null && !st.race ? Math.min(ping, Math.max(now, st.countdownEndsAt)) : ping;
@@ -600,13 +680,19 @@ export class Room extends DurableObject<Env> {
     const b = new Uint8Array(data);
     b[1] = slot;
     switch (b[0]) {
-      case FRAME_PING:
+      case FRAME_PING: {
         if (n > 2 + PING_MAX_PAYLOAD) return;
-        b[0] = FRAME_PONG;
+        // The same bytes as PONG, then the server's clock (f64 ms, little-endian; protocol 4):
+        // the race's snapshots are stamped on it (finding 169).
+        const pong = new Uint8Array(n + 8);
+        pong.set(b);
+        pong[0] = FRAME_PONG;
+        new DataView(pong.buffer).setFloat64(n, Date.now(), true);
         try {
-          ws.send(data);
+          ws.send(pong);
         } catch {}
         return;
+      }
     }
   }
 
@@ -650,13 +736,15 @@ export class Room extends DurableObject<Env> {
   }
 
   private async onHello(ws: WebSocket, info: SocketInfo, m: Msg): Promise<void> {
-    if (m.protocol !== PROTOCOL)
-      return this.refuse(ws, "protocol_mismatch", `This server speaks protocol ${PROTOCOL}; update the game.`);
-    // The version gate: releases older than MIN_VERSION (wrangler.jsonc) may not play.
+    // The version gate first: releases older than MIN_VERSION (wrangler.jsonc) may not play, and
+    // client_outdated is the refusal their ONLINE screen answers with Update Now (finding 054), also
+    // when they speak an older protocol (0.7.11, protocol 2, against protocol 3: finding 158).
     const minVersion = minVersionOf(this.env.MIN_VERSION);
     const clientVersion = clientVersionOf(m);
     if (isOutdated(clientVersion, minVersion))
       return this.refuse(ws, "client_outdated", OUTDATED_MESSAGE, { minVersion, clientVersion });
+    if (m.protocol !== PROTOCOL)
+      return this.refuse(ws, "protocol_mismatch", `This server speaks protocol ${PROTOCOL}; update the game.`);
     const version = m.version;
     const iso = m.isoSha256;
     const session = this.state?.session || (info.create && Array.isArray(m.features) && m.features.includes("session"));
@@ -726,8 +814,11 @@ export class Room extends DurableObject<Env> {
       token: rejoinToken(),
     };
     member.region = info.region ?? "";
+    member.raceRejoin = features.includes(FEATURE_RACE_REJOIN);
     if (!ghost) st.members.push(member);
     if (asHost) st.hostId = member.id;
+    // A racer back in its race (finding 175): it raced on over the SFU meanwhile.
+    const backInRace = !!ghost && !!st.session && this.inRace(st, ghost.id) && !!ghost.raceRejoin;
     if (ghost) {
       delete ghost.awaySince;
       ghost.countdown = features.includes(FEATURE_COUNTDOWN);
@@ -743,9 +834,9 @@ export class Room extends DurableObject<Env> {
       }
       this.rtts.delete(ghost.id);
       this.firstRtts.delete(ghost.id);
-      // A game never rejoins during its race (it races on alone, port/net/client.c): a member
-      // still in the race is out of it now.
-      if (st.session && this.inRace(st, ghost.id)) this.retire(st, ghost.id, "left");
+      // An older game never rejoins during its race (it races on alone): a member still in the
+      // race is out of it now. A game with race_rejoin gets its race back (raceCatchUp below).
+      if (st.session && this.inRace(st, ghost.id) && !backInRace) this.retire(st, ghost.id, "left");
     }
     info.memberId = member.id;
     ws.serializeAttachment(info);
@@ -777,7 +868,15 @@ export class Room extends DurableObject<Env> {
       roomRegion: this.region(st),
       // Only this game gets it; its rejoin hello sends it back (finding 137).
       rejoinToken: member.token,
+      // Whether the room holds a Realtime session for this member (finding 177): "ready", its game
+      // keeps its association if it has one (a rejoin), else offers a new session; "setup", none
+      // here (a new member, or its session ended): its game offers one.
+      sfu: member.sfu && member.sfu.phase !== "failed" ? "ready" : "setup",
+      // Back in a running race (finding 175): which one. A game that missed the race's start (its
+      // hello names another race or none) gets the start again.
+      ...(backInRace ? { race: { startAt: st.race!.startAt } } : {}),
     });
+    if (ghost) this.catchUp(ws, st, member, backInRace, m.raceStartAt);
     this.probeColo();
     // First ping right away so the lobby shows a delay quickly.
     this.send(ws, { type: "ping", s: Date.now() });
@@ -785,85 +884,107 @@ export class Room extends DurableObject<Env> {
     this.broadcastWhere();
   }
 
-  /** One Realtime signaling message (docs/online-protocol.md), run in the SFU queue. Returns the
-      racers whose setup failed for good: the caller takes them out of the race (retireSfu). */
-  private async onSfu(ws: WebSocket, me: Member, m: Msg): Promise<{ startAt: number; ids: number[] } | undefined> {
-    if (this.sockets.get(me.id) !== ws || !this.state?.members.includes(me)) return;
-    const race = this.state.race;
-    if (!race || !this.inRace(this.state, me.id)) {
-      this.error(ws, "bad_value", "Realtime requires an active race.");
-      return;
-    }
+  /** One Realtime signaling message from a member (docs/online-protocol.md). Returns true when its
+      session failed for good: the caller ends it (sfuFailed). */
+  private async onSfu(ws: WebSocket, me: Member, m: Msg): Promise<boolean> {
+    if (this.sockets.get(me.id) !== ws || !this.state?.members.includes(me)) return false;
+    const st = this.state;
     const api = new Realtime(this.env as Env & SfuSecrets);
+    let attempt = me.sfuAttempt;
+    const original = me.sfu;
+    const current = () => me.sfuAttempt === attempt && !!this.state?.members.includes(me) &&
+      (m.type !== "sfu_connected" || me.sfu === original);
     try {
       if (m.type === "sfu_offer") {
-        if (me.sfuRace === race.startAt) {
-          this.error(ws, "bad_value", "One Realtime session per race.");
-          return;
+        // A member's session for its stay in the room (finding 177); a new offer replaces the old
+        // one (its game lost it, or renews its TURN relay), within SFU_OFFERS a window.
+        const now = Date.now();
+        me.sfuOffers = (me.sfuOffers ?? []).filter((t) => now - t < SFU_OFFER_WINDOW_MS);
+        if (me.sfuOffers.length >= SFU_OFFERS) {
+          this.error(ws, "bad_value", "Too many Realtime sessions: wait a few minutes.");
+          return false;
         }
-        me.sfuRace = race.startAt;
-        me.sfuReady = false;
+        me.sfuOffers.push(now);
+        attempt = (me.sfuAttempt ?? 0) + 1;
+        me.sfuAttempt = attempt;
+        if (me.sfu || me.turnUser) await this.clearSfu(me);
         await this.save();
-        if (me.sfu) await this.clearSfu(me);
         const opened = await api.open(m.sdp);
+        // Replaced meanwhile, or gone: a session nobody connects ends by itself after 30 s.
+        if (me.sfuAttempt !== attempt || !this.state?.members.includes(me)) return false;
         me.sfu = opened.session;
-        if (!this.sfuCurrent(race, me)) {
-          await this.clearSfu(me); return;
-        }
         await this.save();
         this.send(ws, opened.message);
-      } else if (m.type === "sfu_connected" && me.sfu) {
-        const channels = await api.publish(me.id, me.sfu);
-        this.send(ws, { type: "sfu_channels", channels });
-        if (!this.sfuCurrent(race, me)) {
-          await this.clearSfu(me); return;
+      } else if (m.type === "sfu_connected") {
+        const session = me.sfu;
+        if (!session || session.phase !== "connect" || me.sfuConnected) return false;
+        // Admit once before the external await: repeats while publish is in flight must not
+        // allocate a second pair (or make every subscriber follow duplicate publications).
+        me.sfuConnected = true;
+        const channels = await api.publish(me.id, session);
+        if (me.sfu !== session || !this.state?.members.includes(me)) {
+          // Replaced or cleared during the call: what it allocated closes with that session.
+          await api.close(session).catch(() => undefined);
+          return false;
         }
-        const failed = await this.subscribeRacers(api, race);
+        this.send(ws, { type: "sfu_channels", channels: clientChannels(channels) });
         await this.save();
-        if (failed.length) return { startAt: race.startAt, ids: failed };
-      } else if (m.type === "sfu_turn" && me.sfu && me.sfuRace === race.startAt) {
-        // UDP to the SFU did not connect for this racer: TURN over TLS (finding 158, round 4).
-        if (me.turnRace === race.startAt) {
-          this.error(ws, "bad_value", "One TURN credential per race.");
-          return;
-        }
-        me.turnRace = race.startAt;
+        // Subscriptions run in one coalesced pass (subscribePass): a newcomer to the coming or
+        // running race gets its missing pairs; anyone else waits for its next grid.
+        this.kickSubscribe();
+      } else if (m.type === "sfu_turn") {
+        // UDP to the SFU did not connect for this member: TURN over TLS (finding 158, round 4).
+        const attempt = me.sfuAttempt;
+        if (!me.sfu) { this.error(ws, "bad_value", "TURN requires a Realtime session."); return false; }
+        if (me.turnAttempt === attempt) { this.error(ws, "bad_value", "One TURN credential per session."); return false; }
+        me.turnAttempt = attempt;
         await this.save();
         await this.clearTurn(me);
         let minted: Awaited<ReturnType<Turn["mint"]>>;
         try {
-          minted = await new Turn(this.env as Env & SfuSecrets).mint(`room-${this.state?.code ?? ""}-m${me.id}`);
+          minted = await new Turn(this.env as Env & SfuSecrets).mint(`room-${st.code}-m${me.id}`);
         } catch (error) {
-          // No relay: the racer's UDP attempt goes on (its session stays usable); nothing sent.
+          // No relay: the member's UDP attempt goes on (its session stays usable); nothing sent.
           console.warn("TURN credentials unavailable", error instanceof Error ? error.message.slice(0, 80) : "unknown");
-          return;
+          return false;
+        }
+        const until = Date.now() + TURN_TTL_S * 1000;
+        if (me.sfuAttempt !== attempt || !this.state?.members.includes(me) || this.sockets.get(me.id) !== ws) {
+          // The mint belongs to the old attempt. Never overwrite the replacement's credential
+          // record, even temporarily: revoke this result using a detached owner instead.
+          await this.clearTurn({ ...me, turnUser: minted.username, turnUntil: until });
+          return false;
         }
         me.turnUser = minted.username;
-        me.turnUntil = Date.now() + TURN_TTL_S * 1000;
-        if (!this.sfuCurrent(race, me) || this.sockets.get(me.id) !== ws) {
-          await this.clearTurn(me); await this.save(); return;
-        }
+        me.turnUntil = until;
         await this.save();
         this.send(ws, minted.message);
-      } else if (m.type === "sfu_ready" && me.sfu?.phase === "ready") {
-        me.sfuReady = true;
+      } else if (m.type === "sfu_ready") {
+        // Its channels for this race are open (an older race's acknowledgement counts for nothing).
+        const race = st.race;
+        if (!race || !this.inRace(st, me.id) || me.sfu?.phase !== "ready") return false;
+        if (m.race !== undefined && m.race !== race.startAt) return false;
+        if (me.sfuReadyRace === race.startAt) return false;
+        me.sfuReadyRace = race.startAt;
+        this.releaseSfu(st);
         await this.save();
-        this.releaseSfu(this.state!);
-      } else throw new Error("Invalid signaling phase");
+      } else this.error(ws, "bad_value", "Unknown signaling message.");
+      return false;
     } catch (error) {
       let detail = error instanceof Error ? error.message : "unknown";
       const secrets = this.env as Env & SfuSecrets;
       for (const value of [secrets.REALTIME_APP_ID, secrets.REALTIME_APP_TOKEN, secrets.TURN_KEY_ID, secrets.TURN_KEY_API_TOKEN])
         if (value) detail = detail.replaceAll(value, "<redacted>");
       console.warn("Realtime setup failed", detail.slice(0, 200));
-      // No second attempt in this race (a partly made allocation must not be doubled): the racer
-      // is out of it, and the others go on without waiting for it.
+      // An old call may fail after a newer offer replaced its session. Only the operation's
+      // own generation may fail the member; otherwise a healthy replacement is torn down.
+      if (!current()) return false;
+      // No retry of the call (a partly made allocation must not be doubled): the session ends.
       if (me.sfu) me.sfu.phase = "failed";
       await this.save();
-      return { startAt: race.startAt, ids: [me.id] };
+      return current();
     }
   }
-
   private onPong(memberId: number, s: unknown): void {
     if (typeof s !== "number") return;
     const rtt = Date.now() - s;
@@ -994,6 +1115,11 @@ export class Room extends DurableObject<Env> {
     return this.capsNow;
   }
 
+  private sfuConnectMs(): number {
+    const v = Number((this.env as unknown as Record<string, unknown>).SFU_CONNECT_MS);
+    return Number.isFinite(v) && v > 0 ? v : SFU_CONNECT_MS;
+  }
+
   private sfuSetupMs(): number {
     const v = Number((this.env as unknown as Record<string, unknown>).SFU_SETUP_MS);
     return Number.isFinite(v) && v > 0 ? v : SFU_SETUP_MS;
@@ -1068,29 +1194,59 @@ export class Room extends DurableObject<Env> {
       seed: st.seed ?? randomSeed(),
       startAt: now + START_LEAD_MS,
       sfuBy: now + this.sfuSetupMs(),
+      sfuConnectBy: now + this.sfuConnectMs(),
+      players: racers.map((x, slot) => ({ slot, memberId: x.id, name: x.name, rider: x.rider, bike: x.bike })),
     };
     st.grid = undefined; st.gridRules = undefined;
     this.rebuildRace();
     await this.save();
     const race = st.race;
     this.stat(["race", "", country], [racers.length, race.track, race.laps]);
-    const players = racers.map((x, slot) => ({ slot, memberId: x.id, name: x.name, rider: x.rider, bike: x.bike }));
     racers.forEach((x, slot) => {
       const s = this.sockets.get(x.id);
-      if (s)
-        this.send(s, {
-          type: "start",
-          yourSlot: slot,
-          track: race.track,
-          laps: race.laps,
-          seed: race.seed,
-          players,
-          serverTime: now,
-          startAt: race.startAt,
-        });
+      if (s) this.send(s, this.startMessage(race, slot, now));
     });
     this.broadcastRoom();
     this.updateListing();
+    // Racers whose sessions were up at the grid's lock are subscribed already (finding 177): their
+    // games acknowledge at once. This pass adds what is still missing (a racer that connected
+    // since) and closes the subscriptions of members sitting this race out.
+    this.kickSubscribe(true);
+  }
+
+  /** The race's start for the racer in `slot`. */
+  private startMessage(race: Race, slot: number, now: number): Msg {
+    const players = race.players ?? race.slots.map((id, s) => {
+      const x = this.state?.members.find((m) => m.id === id);
+      return { slot: s, memberId: id, name: x?.name ?? "", rider: x?.rider ?? 0, bike: x?.bike ?? 0 };
+    });
+    return { type: "start", yourSlot: slot, track: race.track, laps: race.laps, seed: race.seed, players,
+      serverTime: now, startAt: race.startAt };
+  }
+
+  /** What a member back with its token missed while its socket was down, after the welcome. In
+      its race (finding 175): the start, if its hello names another race (`known`, the game's
+      raceStartAt) or none, and the racers who left meanwhile. Then, in the race or not, its
+      channels (all of them: the game keeps those it has and drops the others, finding 177) and,
+      once the race's traffic flows and it had acknowledged, sfu_ready. The race data itself never
+      waited: it goes over the SFU. */
+  private catchUp(ws: WebSocket, st: RoomState, me: Member, inRace: boolean, known: unknown): void {
+    const race = st.race;
+    if (race && inRace) {
+      if (known !== race.startAt) this.send(ws, this.startMessage(race, race.slots.indexOf(me.id), Date.now()));
+      for (const left of race.left) {
+        const id = race.slots[left], r = race.results?.find((x) => x.id === id);
+        this.send(ws, { type: "left", slot: left, memberId: id, reason: r?.ticks !== undefined ? "finished" : r?.dnfReason ?? "left" });
+      }
+    }
+    if (me.sfu?.phase === "ready") {
+      // Not those still closing: the game was told they closed (finding 179).
+      this.send(ws, { type: "sfu_channels", full: true, channels: clientChannels(me.sfu.channels.filter((c) => c.closeAt == null)) });
+      if (race && inRace && race.sfuReleased && me.sfuReadyRace === race.startAt) {
+        this.send(ws, { type: "sfu_ready", race: race.startAt });
+        me.releasedRace = race.startAt;
+      }
+    }
   }
 
   /** A socket ended. `dropped`: without a close from the game, which may rejoin: outside a race
@@ -1102,7 +1258,11 @@ export class Room extends DurableObject<Env> {
     if (id == null) return;
     const st = this.state;
     const member = st?.members.find((x) => x.id === id);
-    if (!dropped || !st || !member || this.inRace(st, id) || this.sockets.get(id) !== ws)
+    // In its race only a game that races on over the SFU (race_rejoin, finding 175) is waited
+    // for: it stays in the race, its rider moving on the others' screens, until it is back or the
+    // grace is up (the alarm then retires it). An older game's rider would stand still meanwhile.
+    const racing = !!st && this.inRace(st, id!);
+    if (!dropped || !st || !member || (racing && !(st.session && member.raceRejoin)) || this.sockets.get(id) !== ws)
       return this.leave(id, "disconnect");
     member.awaySince = Date.now();
     this.sockets.delete(id);
@@ -1110,98 +1270,238 @@ export class Room extends DurableObject<Env> {
     this.firstRtts.delete(id);
     ws.serializeAttachment({ ...info, memberId: null, gone: true });
     this.slotOf.delete(ws);
+    if (racing) {
+      console.log(`room ${st.code}: member ${id} lost its connection in the race; kept ${REJOIN_GRACE_MS / 1000} s for its rejoin`);
+      this.rebuildRace();
+    }
     await this.changed();
   }
 
-  /** `member` is still a racer of `race`, the room's running race. */
-  private sfuCurrent(race: Race, member: Member): boolean {
+  /** Whom subscriptions are for now (finding 177): the running race's racers, or, during the
+      countdown before a race, the locked grid's members still in the room, so that the race's
+      start finds them subscribed (the pre-setup). Null between races. */
+  private sfuGroup(): Member[] | null {
     const st = this.state;
-    return !!st && st.race === race && st.members.includes(member) && this.inRace(st, member.id);
-  }
-
-  /** The racers of `race` whose publication is up (their own channels allocated). */
-  private sfuRacers(race: Race): Member[] {
-    const st = this.state;
-    if (!st || st.race !== race) return [];
-    return st.members.filter(x => this.inRace(st, x.id) && x.sfuRace === race.startAt && x.sfu?.phase === "ready");
-  }
-
-  /** A subscriber and the publisher it has no subscription to yet, among those racers. */
-  private missingSubscription(race: Race): [Member, Member] | null {
-    const racers = this.sfuRacers(race);
-    for (const a of racers) for (const b of racers)
-      if (a !== b && !a.sfu!.channels.some(c => !c.local && c.memberId === b.id)) return [a, b];
+    if (!st) return null;
+    if (st.race) return st.members.filter((x) => this.inRace(st, x.id));
+    if (st.grid?.length) return st.members.filter((x) => st.grid!.includes(x.id) && this.sockets.has(x.id));
+    // A room with the old rules has no grid: its countdown runs only with everyone ready.
+    if (!st.session && st.countdownEndsAt != null) return st.members.filter((x) => this.sockets.has(x.id));
     return null;
   }
 
-  /** Subscribes every published racer of `race` to every other one's publication it lacks, each
-      endpoint told only its own allocations. Leaves and kicks are not queued with this, so the
-      racers are read again after every API call: a departure during one can't make it skip a
-      remaining racer (release review round 2, finding 158). It ends when no pair is missing.
-      Returns the subscribers whose call failed: their session is failed (no second attempt) and
-      the caller takes them out of the race. */
-  private async subscribeRacers(api: Realtime, race: Race): Promise<number[]> {
-    const failed: number[] = [];
-    // Bounded: every call allocates a missing pair, finds it allocated or fails its subscriber.
-    for (let calls = 0; calls <= MAX_MEMBERS * MAX_MEMBERS; calls++) {
-      const pair = this.missingSubscription(race);
-      if (!pair) break;
-      const [sub, pub] = pair;
-      try {
-        const channels = await api.subscribe(sub.sfu!, pub.id, pub.sfu!);
-        const peer = this.sockets.get(sub.id);
-        if (channels.length && peer && this.sfuCurrent(race, sub)) this.send(peer, { type: "sfu_channels", channels });
-      } catch (error) {
-        console.warn("Realtime subscription failed", error instanceof Error ? error.message.slice(0, 80) : "unknown");
-        if (sub.sfu) sub.sfu.phase = "failed";
-        failed.push(sub.id);
+  /** `sub` holds a live subscription to `pub`'s current publication: one made to its present
+      session (a subscription to an earlier session of `pub` is stale, subscribePass closes it). */
+  private subscribed(sub: Member, pub: Member): boolean {
+    return !!sub.sfu?.channels.some((c) => !c.local && c.memberId === pub.id && c.session === pub.sfu?.id && c.closeAt == null);
+  }
+
+  /** A subscriber and a publisher of `group` with no subscription between them yet, among those
+      whose publication is up. */
+  private missingSubscription(group: Member[]): [Member, Member] | null {
+    const published = group.filter((x) => x.sfu?.phase === "ready");
+    for (const a of published) for (const b of published) if (a !== b && !this.subscribed(a, b)) return [a, b];
+    return null;
+  }
+
+  /** Remote channels of `sub` that no longer lead anywhere: to a member gone, or to an earlier
+      session of theirs. */
+  private staleChannels(sub: Member): Allocation[] {
+    const st = this.state;
+    return (sub.sfu?.channels ?? []).filter((c) => !c.local && c.closeAt == null && c.session !== st?.members.find((x) => x.id === c.memberId)?.sfu?.id);
+  }
+
+  /** `sub`'s subscriptions whose close failed and is due again (finding 179): those to try again
+      (CLOSE_RETRIES), those given up that lead to no live publication (forgotten), and whether one
+      given up still forwards a live one while `sub` is outside the group (its session is reset;
+      in the group it waits: a racer is not reset for a duplicate of a pair it receives anyway). */
+  private failedCloses(sub: Member, group: Member[] | null, now: number): { retry: Allocation[]; forget: Allocation[]; reset: boolean } {
+    const st = this.state;
+    const retry: Allocation[] = [], forget: Allocation[] = [];
+    let reset = false;
+    for (const c of sub.sfu?.channels ?? []) {
+      if (c.closeAt == null || c.closeAt > now) continue;
+      if ((c.closeTries ?? 0) <= CLOSE_RETRIES) retry.push(c);
+      else if (!st?.members.some((m) => m.id === c.memberId && m.sfu?.id === c.session)) forget.push(c);
+      else if (!group?.includes(sub)) reset = true;
+    }
+    return { retry, forget, reset };
+  }
+
+  /** The subscription pass has work: a pair missing in the group, a stale channel to close, or a
+      failed close due again. */
+  private sfuWork(): boolean {
+    const group = this.sfuGroup(), now = Date.now();
+    return (!!group && !!this.missingSubscription(group)) ||
+      !!this.state?.members.some((x) => {
+        if (x.sfu?.phase !== "ready") return false;
+        const failed = this.failedCloses(x, group, now);
+        return this.staleChannels(x).length || failed.retry.length || failed.forget.length || failed.reset;
+      });
+  }
+
+  /** Closes subscriptions `channels` of `session`. Those that don't close stay on it marked
+      closing, tried again by the subscription pass (failedCloses), stored with the room so an
+      eviction keeps them (finding 179): forgotten, a member sitting races out kept receiving the
+      racers' frames until its session ended. */
+  private async closeSubscriptions(api: Realtime, session: SfuSession, channels: Allocation[]): Promise<void> {
+    try {
+      await api.close(session, channels);
+    } catch (error) {
+      const now = Date.now();
+      const left = channels.filter((c) => session.channels.includes(c));
+      for (const c of left) {
+        c.closeTries = (c.closeTries ?? 0) + 1;
+        c.closeAt = now + CLEANUP_FIRST_MS * 2 ** (c.closeTries - 1);
       }
+      console.warn(`Realtime close failed; ${left.length} subscriptions tried again later`, error instanceof Error ? error.message.slice(0, 80) : "unknown");
+    }
+  }
+
+  /** Subscribes every published member of the group to every other one's publication it lacks,
+      each endpoint told only its own allocations, and first closes stale channels (and, at a race's
+      start, the subscriptions of members outside it: a member who sits a race out receives
+      nothing) and tries failed closes again (failedCloses). Each subscriber's calls run
+      SUBSCRIBE_PARALLEL at once (finding 177, question C), subscribers in parallel. Leaves and kicks are not queued with this, so the group is read
+      again before every call: a departure during one can't make it skip anyone (release review
+      round 2, finding 158). Rounds repeat until nothing is missing. Returns the subscribers whose
+      call failed, or whose subscriptions don't close: their session is failed (no second
+      attempt), the caller ends it. */
+  private async subscribeGroup(api: Realtime, prune: boolean): Promise<{ id: number; session: SfuSession }[]> {
+    const failed: { id: number; session: SfuSession }[] = [];
+    const st = this.state;
+    if (!st) return failed;
+    // Close what leads nowhere, and what a member outside the race holds; try failed closes again.
+    const group = this.sfuGroup(), now = Date.now();
+    await Promise.all(st.members.filter((x) => x.sfu?.phase === "ready").map(async (sub) => {
+      const session = sub.sfu!;
+      const outside = prune && st.race && group && !group.includes(sub);
+      const fresh = outside ? session.channels.filter((c) => !c.local && c.closeAt == null) : this.staleChannels(sub);
+      const { retry, forget, reset } = this.failedCloses(sub, group, now);
+      if (forget.length) {
+        console.warn(`Realtime close given up for ${forget.length} subscriptions to no live publication`);
+        session.channels = session.channels.filter((c) => !forget.includes(c));
+      }
+      if (reset) {
+        console.warn(`room ${st.code}: member ${sub.id}'s subscriptions don't close; its session is reset`);
+        session.phase = "failed";
+        if (!failed.some(f => f.session === session)) failed.push({ id: sub.id, session });
+        return;
+      }
+      const close = [...fresh, ...retry];
+      if (!close.length) return;
+      await this.closeSubscriptions(api, session, close);
+      // Told either way, once: the room took them away.
+      const peer = this.sockets.get(sub.id);
+      if (fresh.length && peer && sub.sfu === session) this.send(peer, { type: "sfu_closed", channelIds: fresh.map((c) => c.channelId) });
+    }));
+    for (let round = 0; round <= MAX_MEMBERS; round++) {
+      const group = this.sfuGroup();
+      if (!group) break;
+      const published = group.filter((x) => x.sfu?.phase === "ready");
+      const work = new Map<Member, Member[]>();
+      for (const a of published) for (const b of published)
+        if (a !== b && !this.subscribed(a, b)) work.set(a, [...(work.get(a) ?? []), b]);
+      if (!work.size) break;
+      let progress = false;
+      await Promise.all([...work].map(async ([sub, pubs]) => {
+        for (let i = 0; i < pubs.length; i += SUBSCRIBE_PARALLEL) {
+          const results = await Promise.all(pubs.slice(i, i + SUBSCRIBE_PARALLEL).map(async (pub) => {
+            const now = this.sfuGroup() ?? [];
+            if (!now.includes(sub) || !now.includes(pub) || sub.sfu?.phase !== "ready" || pub.sfu?.phase !== "ready") return true;
+            const session = sub.sfu;
+            try {
+              const channels = await api.subscribe(session, pub.id, pub.sfu);
+              if (channels.length) progress = true;
+              const peer = this.sockets.get(sub.id);
+              if (channels.length && peer && sub.sfu === session && this.state?.members.includes(sub))
+                this.send(peer, { type: "sfu_channels", channels: clientChannels(channels) });
+              return true;
+            } catch (error) {
+              console.warn("Realtime subscription failed", error instanceof Error ? error.message.slice(0, 80) : "unknown");
+              if (sub.sfu !== session || !this.state?.members.includes(sub)) return true;
+              session.phase = "failed";
+              if (!failed.some(f => f.session === session)) failed.push({ id: sub.id, session });
+              return false;
+            }
+          }));
+          if (results.includes(false)) return;
+        }
+      }));
+      if (!progress) break;
     }
     return failed;
   }
 
-  /** A subscription missing at release (none should be: every racer's sfu_connected subscribes
-      all pairs): allocated in the queue, then the release is checked again. */
-  private reconciling = false;
-  private queueReconcile(race: Race): void {
-    if (this.reconciling) return;
-    this.reconciling = true;
-    const run = this.sfuQueue.then(() => this.subscribeRacers(new Realtime(this.env as Env & SfuSecrets), race));
-    this.sfuQueue = run.then(() => {}, () => {});
-    this.ctx.waitUntil(run.then(async (failed) => {
-      this.reconciling = false;
-      await this.save();
-      if (failed.length) await this.retireSfu(failed, race.startAt);
-      else if (this.state?.race === race) this.releaseSfu(this.state);
-    }, () => { this.reconciling = false; }));
+  /** One subscription pass at a time, coalesced (2026-11-07): a pass asked for while one runs runs
+      once more after it, for the room as it is then (finding 175: a pass must never end with an
+      older race). It runs at a grid's lock (the pre-setup, finding 177), at a race's start (pruning
+      those outside it), at every publication, and from the alarm when work is left. After each
+      pass the release is checked again. */
+  private subscribing = false;
+  private subscribeAgain = false;
+  private pruneDue = false;
+  private kickSubscribe(prune = false): void {
+    if (prune) this.pruneDue = true;
+    void this.subscribePass();
   }
+  private async subscribePass(): Promise<void> {
+    if (this.subscribing) { this.subscribeAgain = true; return; }
+    this.subscribing = true;
+    try {
+      do {
+        this.subscribeAgain = false;
+        const prune = this.pruneDue;
+        this.pruneDue = false;
+        const started = Date.now(), race = this.state?.race ?? null;
+        const before = this.calls;
+        const failed = await this.subscribeGroup(new Realtime(this.env as Env & SfuSecrets, this.countedFetch), prune);
+        if (this.calls > before)
+          console.log(`room ${this.state?.code ?? ""}: Realtime subscription pass (${race ? "race" : "grid"}): ${this.calls - before} calls in ${Date.now() - started} ms`);
+        await this.save();
+        // Saving yields too: a replacement completed since the failing call is healthy.
+        const currentFailures = failed.filter(f => this.state?.members.find(m => m.id === f.id)?.sfu === f.session);
+        if (currentFailures.length) await this.sfuFailed(currentFailures.map(f => f.id));
+        const st = this.state;
+        if (st?.race && !st.race.sfuReleased) this.releaseSfu(st);
+      } while (this.subscribeAgain);
+    } catch (error) {
+      console.warn("Realtime subscription pass failed", error instanceof Error ? error.message.slice(0, 80) : "unknown");
+    } finally {
+      this.subscribing = false;
+    }
+  }
+  /** API calls the subscription passes made (their log line). */
+  private calls = 0;
+  private countedFetch: typeof fetch = (input, init) => { this.calls++; return fetch(input, init); };
 
-  /** Lets race traffic flow once every racer acknowledged its channels and every pair of racers
-      is subscribed both ways. */
+  /** Lets race traffic flow once every racer acknowledged its channels for this race and every pair
+      of racers is subscribed both ways. */
   private releaseSfu(st: RoomState): void {
     const race = st.race;
     if (!race) return;
     const racers = st.members.filter(m => this.inRace(st, m.id));
-    if (!racers.length || !racers.every(m => m.sfuRace === race.startAt && m.sfuReady && m.sfu?.phase === "ready")) return;
-    if (this.missingSubscription(race)) return this.queueReconcile(race);
+    if (!racers.length || !racers.every(m => m.sfuReadyRace === race.startAt && m.sfu?.phase === "ready")) return;
+    if (this.missingSubscription(racers)) return this.kickSubscribe();
+    // Once per race and racer, and stored (finding 175): the release was never saved, so after the
+    // object was evicted and loaded again the race looked unreleased; the setup checks ran again
+    // ("setup after 66255 ms" for a race released 3 s after its start, room 3G5MXD) and every
+    // later retire sent sfu_ready and logged "released" again. A racer that started a new session
+    // after the release gets it once more.
+    const first = !race.sfuReleased;
     race.sfuReleased = true;
+    if (first) console.log(`room ${st.code}: Realtime released ${Date.now() - race.startAt + START_LEAD_MS} ms after the start, ${racers.length} racers`);
+    let sent = false;
     for (const member of racers) {
+      if (member.releasedRace === race.startAt) continue;
       const peer = this.sockets.get(member.id);
-      if (peer) this.send(peer, {type:"sfu_ready"});
+      if (!peer) continue;  // away: its rejoin's catch-up sends it
+      this.send(peer, { type: "sfu_ready", race: race.startAt });
+      member.releasedRace = race.startAt;
+      sent = true;
     }
+    if (first || sent) this.ctx.waitUntil(this.save());
   }
-
-  private async closeRaceSfu(st: RoomState): Promise<void> {
-    const cleanup = this.sfuQueue.then(async () => {
-      // A copy: a leave during an API call must not make the loop skip anyone.
-      for (const member of [...st.members]) if (member.sfu || member.turnUser) {
-        try { await this.clearSfu(member); } catch (error) { console.warn("Realtime cleanup failed", String(error).slice(0, 80)); }
-      }
-    });
-    this.sfuQueue = cleanup.catch(() => {});
-    await cleanup;
-  }
-
   /** Revokes a member's TURN credentials. A revoke that fails goes to the pending cleanup (until
       the credentials' TTL ends them), so the username outlives the member. Never throws. */
   private async clearTurn(member: Member): Promise<void> {
@@ -1220,17 +1520,19 @@ export class Room extends DurableObject<Env> {
     }
   }
 
-  /** Closes a member's SFU session and the other racers' subscriptions to it, and revokes its TURN
+  /** Closes a member's SFU session and the others' subscriptions to it, and revokes its TURN
       credentials. Never throws, and one failure doesn't stop the rest (release review round 2):
       a session that doesn't close goes to the pending cleanup, retried by the alarm after the
-      member is gone; a subscription that doesn't close stays on its subscriber's session, which
-      closes it with the rest. */
+      member is gone; a subscription that doesn't close stays marked closing on its subscriber's
+      session and is tried again by the subscription pass (finding 179). Its subscribers hear
+      sfu_closed. */
   private async clearSfu(member: Member): Promise<void> {
     const api = new Realtime(this.env as Env & SfuSecrets);
-    await this.clearTurn(member);
     const session = member.sfu;
+    delete member.sfu;
+    delete member.sfuConnected; delete member.sfuReadyRace; delete member.releasedRace;
+    await this.clearTurn(member);
     if (session) {
-      delete member.sfu;
       try {
         await api.close(session);
       } catch (error) {
@@ -1239,22 +1541,17 @@ export class Room extends DurableObject<Env> {
           await this.keepCleanup({ session: session.id, channels: session.channels.map(c => c.channelId), until: Date.now() + SFU_CLEANUP_MS });
       }
     }
-    for (const other of [...(this.state?.members ?? [])]) {
+    await Promise.all([...(this.state?.members ?? [])].map(async (other) => {
       const sub = other.sfu;
-      if (other.id === member.id || !sub) continue;
-      const channels = sub.channels.filter(c => !c.local && c.memberId === member.id);
-      if (!channels.length) continue;
-      try {
-        await api.close(sub, channels);
-      } catch (error) {
-        console.warn("Realtime close failed", error instanceof Error ? error.message.slice(0, 80) : "unknown");
-      }
+      if (other.id === member.id || !sub) return;
+      const channels = sub.channels.filter(c => !c.local && c.memberId === member.id && c.closeAt == null);
+      if (!channels.length) return;
+      await this.closeSubscriptions(api, sub, channels);
       // Told either way: the publication is gone for it (the room said so).
       const peer = this.sockets.get(other.id);
-      if (peer) this.send(peer, { type: "sfu_closed", channelIds: channels.map(c => c.channelId) });
-    }
+      if (peer && other.sfu === sub) this.send(peer, { type: "sfu_closed", channelIds: channels.map(c => c.channelId) });
+    }));
   }
-
   /** Adds a resource to the pending cleanup and stores it. */
   private async keepCleanup(item: Omit<Cleanup, "at" | "tries">): Promise<void> {
     this.cleanup.push({ ...item, at: Date.now() + CLEANUP_FIRST_MS, tries: 0 });
@@ -1309,12 +1606,13 @@ export class Room extends DurableObject<Env> {
     await run.catch((error) => console.warn("Realtime cleanup failed", String(error).slice(0, 80)));
   }
 
-  /** Racers whose Realtime setup failed for good or ran out of time (SFU_SETUP_MS) leave the race
-      `startAt` (release review round 2, finding 158): the others' traffic would otherwise wait for
-      them forever. They stay in the room. As for any racer who leaves, the others hear `left` and
-      the host's AI takes the rider; the racer hears the error, and the room's next snapshot (not
-      in the race) takes its game back to the room. Its session and TURN credentials are closed. */
-  private async retireSfu(ids: number[], startAt: number): Promise<void> {
+  /** Racers whose Realtime setup failed for good or ran out of time (SFU_CONNECT_MS, SFU_SETUP_MS)
+      leave the race `startAt` (release review round 2, finding 158): the others' traffic would
+      otherwise wait for them forever. They stay in the room. As for any racer who leaves, the
+      others hear `left` and the host's AI takes the rider; the racer hears the error, and the
+      room's next snapshot (not in the race) takes its game back to the room. `reset`: its session
+      ends too (sfuReset), else it is kept for the next race (a racer still connecting). */
+  private async retireSfu(ids: number[], startAt: number, reset: boolean): Promise<void> {
     const st = this.state;
     let out = 0;
     for (const id of ids) {
@@ -1323,7 +1621,6 @@ export class Room extends DurableObject<Env> {
       out++;
       const member = st.members.find((x) => x.id === id);
       console.warn(`room ${st.code}: member ${id} out of the race: no Realtime connection`);
-      if (member?.sfu) member.sfu.phase = "failed";
       const ws = this.sockets.get(id);
       if (ws) this.error(ws, "bad_value", SFU_FAILED_MESSAGE);
       if (st.session) this.retire(st, id, "left");
@@ -1334,7 +1631,7 @@ export class Room extends DurableObject<Env> {
         this.rebuildRace();
         for (const s of this.raceSockets) if (s) this.send(s, { type: "left", slot, memberId: id, reason: "left" });
       }
-      if (member && (member.sfu || member.turnUser)) this.queueClear(member);
+      if (member && (reset || member.sfu?.phase === "failed")) this.sfuReset(member);
     }
     if (!out || !st) return;
     this.releaseSfu(st);
@@ -1342,13 +1639,37 @@ export class Room extends DurableObject<Env> {
     await this.changed();
   }
 
+  /** Members whose session failed (an API call on it): it ends (sfuReset), and a racer among them
+      is out of the running race, as before finding 177. */
+  private async sfuFailed(ids: number[]): Promise<void> {
+    const st = this.state;
+    if (!st) return;
+    const race = st.race;
+    const racers = race ? ids.filter((id) => this.inRace(st, id)) : [];
+    if (race && racers.length) await this.retireSfu(racers, race.startAt, true);
+    for (const id of ids.filter((id) => !racers.includes(id))) {
+      const member = st.members.find((x) => x.id === id);
+      if (member) this.sfuReset(member);
+    }
+  }
+
+  /** Ends a member's session the room gave up on: closed after the queued work (queueClear), and
+      its game told to offer a new one (`sfu_reset`; an away game hears "setup" in its rejoin's
+      welcome). */
+  private sfuReset(member: Member): void {
+    if (member.sfu) member.sfu.phase = "failed";
+    if (member.sfu || member.turnUser) this.queueClear(member);
+    const ws = this.sockets.get(member.id);
+    if (ws) this.send(ws, { type: "sfu_reset" });
+  }
+
   /** Clears a member's SFU session and TURN credentials after the queued work. */
   private queueClear(member: Member): void {
-    const cleanup = this.sfuQueue.then(() => this.clearSfu(member));
+    const session = member.sfu;
+    const cleanup = this.sfuQueue.then(() => (member.sfu === session ? this.clearSfu(member) : undefined));
     this.sfuQueue = cleanup.catch(() => {});
     this.ctx.waitUntil(cleanup.catch(() => {}).then(() => this.save()));
   }
-
   /** Removes a member (idempotent). A racer's rider goes to the host's AI (the game decides). */
   private async leave(memberId: number, reason: "disconnect" | "leave" | "kicked"): Promise<void> {
     const st = this.state;
@@ -1430,6 +1751,9 @@ export class Room extends DurableObject<Env> {
       }
     }
     st.countdownEndsAt = Date.now() + this.countdownMs();
+    // The pre-setup (finding 177): the grid's missing subscriptions are made during the countdown,
+    // so the start message finds nothing left to do for members already connected.
+    this.kickSubscribe();
   }
 
   private retire(st: RoomState, id: number, reason: string): void {
@@ -1441,11 +1765,12 @@ export class Room extends DurableObject<Env> {
     // Back in the room: the Ready that put them in this race is spent; a new one is for the next.
     const member = st.members.find(x => x.id === id);
     if (member) member.ready = false;
-    if ((member?.sfu || member?.turnUser) && reason !== "left") this.queueClear(member!);
-    this.releaseSfu(st);
     this.rebuildRace();
     for (const ws of this.raceSockets) if (ws)
       this.send(ws, {type:"left", slot, memberId:id, reason:r.ticks !== undefined ? "finished" : reason});
+    // After `left`: the others hear who is gone before their traffic is released (sent once now,
+    // finding 175; the repeat used to come after `left` by chance).
+    this.releaseSfu(st);
   }
 
   private async closeRace(st: RoomState, voided: boolean): Promise<void> {
@@ -1480,7 +1805,6 @@ export class Room extends DurableObject<Env> {
     this.rebuildRace();
     await this.save();
     this.broadcast({type:"ended", reason:voided ? "void" : "done"});
-    await this.closeRaceSfu(st);
   }
 
   private async destroy(): Promise<void> {
@@ -1509,6 +1833,7 @@ export class Room extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(this.nextAlarm(st, Date.now()));
     }
     if (st && !st.session && this.updateCountdown(st, off)) {
+      this.kickSubscribe();
       const at = await this.ctx.storage.getAlarm();
       if (at === null || at > st.countdownEndsAt!) await this.ctx.storage.setAlarm(st.countdownEndsAt!);
     }

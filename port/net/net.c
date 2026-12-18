@@ -54,8 +54,12 @@ static const char *on_close(void *ctx, int code, const char *reason, int attempt
 {
     NetLobby lobby;
     (void)ctx;
-    if (!client_on_closed(&client, code, reason) || attempt >= REJOIN_ATTEMPTS)
+    if (!client_on_closed(&client, code, reason))
         return NULL;
+    if (attempt >= REJOIN_ATTEMPTS) {
+        client_rejoin_failed(&client);
+        return NULL;
+    }
     client_lobby(&client, &lobby);
     snprintf(next_url, sizeof next_url, "%s/v1/rooms/%s", base, lobby.code);
     return next_url;
@@ -205,6 +209,13 @@ int net_ping_ms(void)
 {
     const NetLobby *l = &client.lobby;
     return inited && (l->state == NET_LOBBY || l->state == NET_RACING) && !l->offline && l->code[0] ? l->ping_ms : -1;
+}
+
+/* In a race, the other riders' delay (ms; client_riders_ms), else -1: the counter shows it
+   instead of the ping to the room's server, which carries no race data (finding 169). */
+int net_riders_ms(void)
+{
+    return inited && client.racing && !client.lobby.offline ? client_riders_ms(&client) : -1;
 }
 
 int net_racing(void)

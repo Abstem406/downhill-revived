@@ -23,8 +23,14 @@ started from that environment, your own included. Keep all three off a small sys
 
 A git worktree lacks the files that are never committed (asm/, assets/, iso/SCUS_971.77):
 `python tools/worktree_setup.py` copies them from the main checkout and, for a worktree on the
-system drive, moves build/ and node_modules/ to `DHD_SCRATCH` by junctions.
-`tools/worktree_setup.py --list` shows every worktree, merged or not.
+system drive, moves build/ and node_modules/ to `DHD_SCRATCH` by junctions. There it also installs
+`online/server` and `port/launcher` (`npm ci` in the junction's target, a folder named
+node_modules, as wrangler needs; again whenever the lock changes, or with `--npm`). Never run
+`npm ci` in such a worktree yourself: it deletes the junction and installs onto the system drive;
+run worktree_setup.py again instead. `tools/worktree_setup.py --list` shows every worktree, merged
+or not. After `git worktree remove`, `tools/worktree_setup.py --remove PATH` deletes its scratch
+folders and the junctions git leaves behind (only the links: `tools/compilers` points into the
+main checkout).
 
 ## Build
 
@@ -47,7 +53,8 @@ after a version change before a live check.
 | `port/tools/hidden_game.py` | the hidden-desktop game itself (Python API: keys, mouse, shots, PrintWindow captures) |
 | `port/tools/game_lock.py` | the PC's game lock (below): prints its holders, or `free` |
 | `port/tools/cross_race.py` | the release check for online changes: a PC<->Mac room race, run once with each side hosting |
-| `port/tools/online_race.py` | two local games through a server, optionally with nettool bots |
+| `port/tools/online_race.py` | two local games through a server, optionally with nettool bots; `--lag` measures the puppets (below) |
+| `port/tools/puppet_lag.py RUN` | from an `online_race.py --lag` run: how far behind real time and how far from the real rider each game draws the other, and how often it jerks (finding 169) |
 | `port/net/build_tests.py` | the network client's unit and loopback tests; builds nettool |
 | `port/android/test_disc_image.py [ISO]` | the Android side's plain-JVM tests: the first start's disc rules (the check, a complete copy) on synthetic images, and the update notice's page rule (finding 143) |
 | `port/android/build_apk.py --check APK` | a built APK checked as a release one: one signer, the release key's certificate (finding 143) |
@@ -56,7 +63,7 @@ after a version change before a live check.
 | `port/tools/state_trace_run.py` | the state trace, the check for changes that must not change the game's behaviour |
 | `port/tools/replay_check.py` | a race and its replay, headless (`--fps N`, `--paced --slow MS,JITTER`): every rider's position each field; the replay must be the race (finding 142) |
 | `port/tools/audio_race_compare.py` | one race's sound in PCSX2 (an SPU2 capture hook) and in the port, compared by level and by voice (finding 133) |
-| `port/tools/rustgs.py test --target x86_64-pc-windows-msvc -- --test native_spirv` | the native renderer's SPIR-V for every pipeline stage, made as wgpu-hal's Vulkan backend makes it, with no texture passed into a function (Mali's r54 compiler crashes on that, finding 153). `DHD_SPIRV_OUT=DIR` keeps the `.spv` files; with `DHD_MALIOC` every stage is also compiled by malioc for `DHD_MALIOC_CORE` (default `Mali-G57`); `DHD_NATIVE_WGSL=FILE` compares another native.wgsl |
+| `port/tools/rustgs.py test --target x86_64-pc-windows-msvc -- --test native_spirv` | the native and the exact renderer's SPIR-V for every pipeline stage (raster.wgsl for every raster key too), made as wgpu-hal's Vulkan backend makes it, with no texture passed into a function (Mali's r54 compiler crashes on that, finding 153) and none of the forms LLVM 9 turns into `llvm.usub.sat`, `llvm.uadd.sat` or a funnel shift (PowerVR Rogue's driver 1.13 crashes on them, finding 170). `DHD_SPIRV_OUT=DIR` keeps the `.spv` files; with `DHD_MALIOC` every stage is also compiled by malioc for `DHD_MALIOC_CORE` (default `Mali-G57`); `DHD_NATIVE_WGSL=FILE` (`DHD_RASTER_WGSL=FILE`) compares another native.wgsl (raster.wgsl) |
 
 A typical in-game check:
 
@@ -123,6 +130,13 @@ Online:
 | `DHD_NET_AFTER_RACE` | (with SCRIPTED) the menu script after a race |
 | `DHD_ONLINE_MENU_TRACE=1` | logs every online menu page and its rows |
 | `DHD_PUPPET_CAMERA=1` | camera 0 follows a puppet rider (the spectating camera) |
+| `DHD_NET_DROP_STATE=N` | N percent of this PC's outgoing STATE messages are dropped before they are sent |
+| `DHD_NET_SFU_DROP_IN=N` | N percent of the DTLS records arriving from the SFU over UDP are dropped on arrival, a lossy link that makes Cloudflare retransmit (finding 173) |
+| `DHD_NET_SFU_UDP=0` | every UDP datagram to and from the SFU is dropped: the TURN-over-TLS fallback must carry the race |
+| `DHD_NET_SFU_TURN=0` | the TURN fallback is never asked for; with `DHD_NET_SFU_UDP=0` a racer whose connection never comes up, whom the others must race without (finding 175) |
+| `DHD_PUPPET_PREDICT=0` | puppets interpolated in the past instead of predicted to the present (finding 169) |
+| `DHD_NET_TEST_DROP=S` | the room connection is cut once per room, S seconds after a race's start moment (negative: during its setup, the start message comes 3 s before), with no close frame as a network drop; the game must rejoin and race on (finding 175) |
+| `DHD_NET_TEST_PONG_DELAY=N[@S]` | from S seconds (default 60) after joining a room, every pong this PC gets (the room's and the race's PONG) is held N ms plus 0-N/2 ms more before it counts: a slow return path one way, for the shared clock (finding 175) |
 
 Pictures:
 
@@ -134,6 +148,8 @@ Pictures:
 | `DHD_PERF_COUNTER=1` | the FPS & PING counter |
 | `DHD_PERF_LOG=0` | no `perf:` lines in dhd.log (on by default, finding 129) and none of their counting |
 | `DHD_GPU_STATS=N` | every N-th picture, GPU time (and on Vulkan pixels shaded) per kind of draw in dhd.log (finding 131) |
+| `DHD_TEST_DEVICE_LOST=N` | (D3D12) at the N-th presented frame this game's GPU device is removed (`ID3D12Device5::RemoveDevice`: this process only, no GPU reset); the game must log the reason and end with the lost-device box, exit code 1 (finding 171) |
+| `DHD_GPU_DRED=1` | (D3D12) DRED's breadcrumbs and page faults: a lost device's report names the command lists the GPU had not finished and where they stopped (finding 171) |
 | `DHD_NATIVE_SPEC=0\|sync` | `0`: the generic draw shader only; `sync`: specialised draw pipelines built at first use, not on a worker (replays and picture checks; finding 131) |
 
 Sound evidence: `DHD_SND_WAV=path` (the final mix), `DHD_SND_VOICE_TRACE=path` (each sounding voice
