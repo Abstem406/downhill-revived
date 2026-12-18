@@ -646,6 +646,7 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
     let centre = vec2<f32>(0.5, 0.52);
     let left_bar = (1.0 - smoothstep(0.06, 0.13, uv.x)) * smoothstep(0.42, 0.50, uv.y);
     let right_gauge = smoothstep(0.80, 0.87, uv.x) * smoothstep(0.64, 0.71, uv.y);
+    let hud = max(left_bar, right_gauge);
     var colour: vec3<f32>;
     if (speed > 0.0) {
         let rel = uv - centre;
@@ -754,8 +755,8 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
                 let tail = smoothstep(0.0, 0.15, f.y) * (1.0 - smoothstep(0.85, 1.0, f.y));
                 rain = rain + line * tail;
             }
-            colour = colour * (1.0 - weather_strength * 0.05);
-            colour = mix(colour, vec3<f32>(0.72, 0.82, 0.95), clamp(rain, 0.0, 1.0) * weather_strength * 0.14);
+            colour = colour * (1.0 - weather_strength * 0.05 * (1.0 - hud));
+            colour = mix(colour, vec3<f32>(0.72, 0.82, 0.95), clamp(rain, 0.0, 1.0) * weather_strength * 0.14 * (1.0 - hud));
         } else {
             let p = uv * vec2<f32>(70.0, 50.0) + vec2<f32>(weather_time * 0.6, weather_time * 1.2);
             let cell = floor(p);
@@ -763,14 +764,13 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
             let off = vec2<f32>(hash21(cell) - 0.5, hash21(cell + vec2<f32>(7.3, 3.1)) - 0.5);
             let drift = vec2<f32>(sin(weather_time * 0.7 + hash21(cell) * 6.28) * 0.12, 0.0);
             let flake = smoothstep(0.10, 0.02, length(f - off - drift));
-            colour = mix(colour, vec3<f32>(0.95, 0.97, 1.0), flake * weather_strength * 0.35);
+            colour = mix(colour, vec3<f32>(0.95, 0.97, 1.0), flake * weather_strength * 0.35 * (1.0 - hud));
         }
     }
     // Vignette: the slider's base, growing strongly with the same speed as the radial blur.
     if (postv.z > 0.0) {
         let v = postv.z * (0.25 + 0.75 * speed01);
         let d = length((uv - vec2<f32>(0.5, 0.5)) * vec2<f32>(aspect, 1.0));
-        let hud = max(left_bar, right_gauge);
         colour = colour * (1.0 - v * smoothstep(0.25, 0.82, d) * (1.0 - hud * 0.55) * 0.85);
     }
     if (postv.w > 0.0) {
