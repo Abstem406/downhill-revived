@@ -123,3 +123,18 @@ La 0.7.7 ya trae iconos reales:
 - `OPTIONS` → `PC SETTINGS` → `Controles` → **ETIQUETAS DE BOTONES**: `ICONOS` (los iconos del juego) o `TECLADO` (W, S, SHIFT...).
 
 Con Xbox, los iconos son A/B/X/Y, LB/RB, LT/RT; con teclado, las teclas asignadas.
+
+## Lista de trucos en la pausa
+
+En partida, `PAUSA` → `LISTA DE TRUCOS` abre una página con:
+
+- **TRUCOS BÁSICOS**: One Hander, Saran Wrap, One Legger, Table Top, Superman, Nac Nac, Bar Kneel,
+  Candy Bar, Can Can, Cliff Hanger, Scissors, Switchblade, Indian Air y McMetz.
+- **TRUCOS AVANZADOS**: los que se hacen con Triángulo + botones (No Footer, Barney, No Hander,
+  Heel Clicker, Double Can Can, Bar Hop, Spread Eagle, Toboggan, Cordova, Look Down, Hart Attack,
+  Whipped Cat Nac, Lazy Boy y Air Walk).
+- **MOVIMIENTOS ESPECIALES**: Signature, Stoppie, Manual, Grind, giros y volteretas.
+
+Los botones se muestran según el dispositivo: teclas del teclado, LB/RB/LT/RT en Xbox,
+L1/R1/L2/R2 en PlayStation o L/R/ZL/ZR en Nintendo. Añade Triángulo para el SuperStyle en los
+trucos básicos.
