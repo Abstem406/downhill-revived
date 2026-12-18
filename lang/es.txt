@@ -848,3 +848,4 @@ EFFECTS  VOLUME:	EFECTOS:
 EFFECTS  VOLUME	EFECTOS
  VOLUME:	:
 VOLUME:	:
+Darkens the corners with speed, HUD included.	Oscurece las esquinas con la velocidad, incluido el HUD.

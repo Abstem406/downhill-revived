@@ -74,7 +74,7 @@ static const char *tr(const char *s) { return port_translate_text(s); }
 static const char *const hints[3] = {
     "Radial blur that grows with the bike's speed; the rider and HUD stay sharp.",
     "Size of the sharp centre of the blur.",
-    "Darkens the corners with speed; the HUD stays clear.",
+    "Darkens the corners with speed, HUD included.",
 };
 
 static void build(MenuPage *p)

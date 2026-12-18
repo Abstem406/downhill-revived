@@ -628,7 +628,7 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
     // The HUD: the left bar, the right gauge and the top and bottom bands stay clear.
     let left_bar = (1.0 - smoothstep(0.16, 0.22, uv.x)) * smoothstep(0.35, 0.45, uv.y);
     let right_gauge = smoothstep(0.72, 0.80, uv.x) * smoothstep(0.55, 0.65, uv.y);
-    let top_bar = 1.0 - smoothstep(0.08, 0.14, uv.y);
+    let top_bar = 1.0 - smoothstep(0.14, 0.22, uv.y);
     let bottom_bar = smoothstep(0.86, 0.92, uv.y);
     let hud = max(max(left_bar, right_gauge), max(top_bar, bottom_bar));
     var colour: vec3<f32>;
@@ -656,11 +656,11 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
     } else {
         colour = textureSampleLevel(present_source, present_sampler, uv, 0.0).rgb;
     }
-    // Vignette: smooth with speed, gone when stopped, and never over the HUD.
+    // Vignette: smooth with speed, gone when stopped, over the whole picture (HUD included).
     if (postv.z > 0.0 && speed01 > 0.0) {
         let v = postv.z * speed01;
         let d = length((uv - vec2<f32>(0.5, 0.5)) * vec2<f32>(aspect, 1.0));
-        colour = colour * (1.0 - v * smoothstep(0.30, 0.85, d) * (1.0 - hud) * 0.95);
+        colour = colour * (1.0 - v * smoothstep(0.30, 0.85, d) * 0.95);
     }
     return vec4<f32>(clamp(colour, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

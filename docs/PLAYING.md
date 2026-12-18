@@ -351,7 +351,7 @@ first start. The REVIVED SETTINGS page writes most of them for you.
 | `font` | `sharp` | `original` draws the game's font as the PS2 does |
 | `DHD_MOTION_BLUR` | `140` | radial blur strength, 0–200 % |
 | `DHD_MOTION_FOCUS` | `100` | sharp centre of the blur, 50–150 % |
-| `DHD_VIGNETTE` | `70` | vignette, 0–200 %; it grows smoothly with the bike's speed and keeps the HUD clear |
+| `DHD_VIGNETTE` | `70` | vignette, 0–200 %; it grows smoothly with the bike's speed and covers the whole picture, HUD included |
 | `vsync` | `1` | `1` shows each picture without tearing, `0` sends it at once (may tear) |
 | `perf_counter` | `0` | `1` shows FPS & Ping: frames a second and, online, `N MS PING` (the round trip to the room's server); in a race `RIDERS N MS`, how old the other riders' positions are when they arrive |
 | `unlock_all` | `0` | `1`: everything reads as unlocked, without changing the save |

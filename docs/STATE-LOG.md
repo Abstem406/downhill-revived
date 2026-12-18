@@ -13,7 +13,7 @@ grows with the bike's speed. The first block (FXAA, colour grading, saturation/c
 debanding, bloom, sun rays, the weather overlay and the dynamic colour) was removed after the
 owner found the cost too high; the `EFFECTS` page now has three rows (motion blur 0–200 %,
 sharp area 50–150 %, vignette 0–200 %). The vignette is gone when stopped, follows the raw speed
-with a smooth curve and never darkens the HUD; `post3.w` carries that raw speed so the blur
+with a smooth curve and covers the whole picture, HUD included; `post3.w` carries that raw speed so the blur
 amount does not change it. `DhdrPresentRect` is 112 bytes; the C header, `abi.rs` and the ABI
 probe agree. On the RTX 3050 test machine at 2560×1440 and 5× internal resolution a race stays at
 60 fps with ~3.7 ms of GPU. `DHD_VERSION` is 0.7.13; the online protocol is 4, so `MIN_VERSION`
