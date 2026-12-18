@@ -654,6 +654,12 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
     } else {
         colour = textureSampleLevel(present_source, present_sampler, uv, 0.0).rgb;
     }
+    // Saturation: 100 % is neutral; with speed the slider's value applies.
+    let sat = 1.0 + (postv.x - 1.0) * speed01;
+    if (abs(sat - 1.0) > 0.001) {
+        let grey = dot(colour, vec3<f32>(0.299, 0.587, 0.114));
+        colour = mix(vec3<f32>(grey), colour, sat);
+    }
     // Vignette: smooth with speed, gone when stopped, over the whole picture (HUD included).
     if (postv.z > 0.0 && speed01 > 0.0) {
         let v = postv.z * speed01;

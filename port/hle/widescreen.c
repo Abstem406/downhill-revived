@@ -158,10 +158,14 @@ void host_widescreen_init(void)
 /* Speed blur and its vignette: the rider's world position (the view's rider at D_0037EA60 + 0x2B4,
    that rider's body at +0x792C and the position at the body's +0x10) is sampled once a field. Only
    the rider's translation counts: turning the view does not change the effect. DHD_MOTION_BLUR
-   (0..200%), DHD_MOTION_FOCUS (50..150%) and DHD_VIGNETTE (0..200%) are read each field, so a menu
-   change applies at once. Menus and the pause leave both at zero. */
+   (0..200%), DHD_MOTION_FOCUS (50..150%), DHD_SATURATION (0..200%) and DHD_VIGNETTE (0..200%) are
+   read each field, so a menu change applies at once. Menus and the pause leave both at zero. */
 static float motion_px, motion_py, motion_pz, motion_speed;
 static int motion_pos_valid;
+/* The vignette and the saturation follow the speed through their own time-based smoothing:
+   a menu change or the rider pointer going stale never snaps the effect on or off. */
+static float vignette_speed_smooth;
+static double vignette_last_time;
 /* A percentage setting; the old Off/Low/Medium/High words still work. */
 static int effect_percent(const char *name, int fallback, int lo, int hi)
 {
@@ -177,11 +181,19 @@ static int effect_percent(const char *name, int fallback, int lo, int hi)
     if (n < lo) n = lo; else if (n > hi) n = hi;
     return n;
 }
-static void post_effects(float vignette_speed)
+static void post_effects(float raw_speed)
 {
+    double now = host_wall_seconds();
+    float dt = vignette_last_time > 0.0 ? (float)(now - vignette_last_time) : 1.0f / 60.0f;
+    vignette_last_time = now;
+    if (dt < 0.0f) dt = 0.0f;
+    if (dt > 0.1f) dt = 0.1f;
+    float k = fminf(1.0f, dt * 6.0f);   /* about 0.17 s, the same at 60 and 144 fps */
+    vignette_speed_smooth += (raw_speed - vignette_speed_smooth) * k;
+    float saturation = effect_percent("DHD_SATURATION", 100, 0, 200) / 100.0f;
     float vignette = effect_percent("DHD_VIGNETTE", 70, 0, 200) / 100.0f;
-    host_service_post(1.0f, 1.0f, vignette, 0.0f, 0.0f, 0.0f, 0.0f);
-    host_service_post2(vignette_speed);
+    host_service_post(saturation, 1.0f, vignette, 0.0f, 0.0f, 0.0f, 0.0f);
+    host_service_post2(vignette_speed_smooth);
 }
 
 /* A pointer the game keeps in PS2 RAM at its host address (the port maps RAM at PS2_RAM_BASE). */
@@ -226,7 +238,6 @@ static void motion_blur_field(void)
     motion_px = px; motion_py = py; motion_pz = pz; motion_pos_valid = 1;
     /* Smooth the per-field distance so bumps and the first field of a jump do not flicker. */
     motion_speed += (target - motion_speed) * 0.18f;
-    if (motion_speed < 0.05f) motion_speed = 0;
     float raw_speed = motion_speed * 0.009f;
     float speed = raw_speed * amount;
     float limit = 0.026f * amount;

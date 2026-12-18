@@ -7,13 +7,14 @@ to 2026-10-25) are in the findings and in `git show v0.3.1:docs/STATE.md`.
 Add an entry when a lane merges: date, finding, one paragraph. Do not copy values that live in
 code (versions, MIN_VERSION, defaults): name the file instead.
 
-2026-11-07 (finding 167): 0.7.13 keeps two optional effects in the present pass: the speed-based
-radial motion blur (with its sharp centre and the rider/side-HUD masks) and a smooth vignette that
-grows with the bike's speed. The first block (FXAA, colour grading, saturation/contrast,
+2026-11-07 (finding 167): 0.7.13 keeps three optional effects in the present pass: the speed-based
+radial motion blur (with its sharp centre and the rider/side-HUD masks), a speed-linked saturation
+and a smooth vignette that grows with the bike's speed. The first block (FXAA, colour grading, saturation/contrast,
 debanding, bloom, sun rays, the weather overlay and the dynamic colour) was removed after the
-owner found the cost too high; the `EFFECTS` page now has three rows (motion blur 0–200 %,
-sharp area 50–150 %, vignette 0–200 %). The vignette is gone when stopped, follows the raw speed
-with a smooth curve and covers the whole picture, HUD included; `post3.w` carries that raw speed so the blur
+owner found the cost too high; the `EFFECTS` page now has four rows (motion blur 0–200 %,
+sharp area 50–150 %, saturation 0–200 % and vignette 0–200 %). The vignette is gone when stopped, follows the raw speed
+with a smooth curve and covers the whole picture, HUD included; the saturation and the vignette
+share a time-based smoothing, so neither snaps on or off.  `post3.w` carries that raw speed so the blur
 amount does not change it. `DhdrPresentRect` is 112 bytes; the C header, `abi.rs` and the ABI
 probe agree. On the RTX 3050 test machine at 2560×1440 and 5× internal resolution a race stays at
 60 fps with ~3.7 ms of GPU. `DHD_VERSION` is 0.7.13; the online protocol is 4, so `MIN_VERSION`

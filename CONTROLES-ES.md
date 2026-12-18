@@ -33,10 +33,12 @@ En `OPCIONES` → `REVIVED SETTINGS` → `GRÁFICOS` → `EFECTOS` están todos 
 |---|---|---|
 | `DESENFOQUE DE MOVIMIENTO` | 0–200 % | Desenfoque radial por velocidad (140 % por defecto). |
 | `ZONA NÍTIDA` | 50–150 % | Tamaño del centro que queda limpio. |
+| `SATURACIÓN` | 0–200 % | Saturación extra que crece con la velocidad; 100 % la deja igual. |
 | `VIÑETA` | 0–200 % | Oscurece las esquinas según la velocidad, HUD incluido (70 % por defecto). |
 
-El desenfoque y la viñeta solo dependen de la velocidad real de la bici: girar la cámara con las
-teclas de dirección no los cambia. La viñeta crece de forma suave con la velocidad, desaparece
+El desenfoque, la saturación y la viñeta solo dependen de la velocidad real de la bici: girar la
+cámara con las teclas de dirección no los cambia. La saturación y la viñeta se suavizan en el
+tiempo, así que no aparecen ni desaparecen de golpe al acelerar o frenar. La viñeta crece de forma suave con la velocidad, desaparece
 cuando la bici está parada y oscurece toda la pantalla, incluido el HUD. El piloto y el HUD lateral se mantienen nítidos: el desenfoque no los toca. La parte superior y el resto de la pantalla sí reciben el desenfoque; la viñeta oscurece toda la pantalla, HUD incluido.
 
 ## Preset WASD + ratón (el que está activo)

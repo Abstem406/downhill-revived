@@ -50,6 +50,7 @@ static void save_number(const char *name, const char *label, int value)
 
 static int motion_amount(void) { return env_percent("DHD_MOTION_BLUR", 140, 0, 200); }
 static int blur_focus(void) { return env_percent("DHD_MOTION_FOCUS", 100, 50, 150); }
+static int saturation(void) { return env_percent("DHD_SATURATION", 100, 0, 200); }
 static int vignette(void) { return env_percent("DHD_VIGNETTE", 70, 0, 200); }
 
 /* A step that wraps at the ends (0 -> 200 on left, 200 -> 0 on right). */
@@ -66,14 +67,16 @@ static void adjust(int row, int step)
     int amount = step * 10;
     if (row == 0) save_number("DHD_MOTION_BLUR", "motion blur", wrap(motion_amount(), amount, 0, 200));
     else if (row == 1) save_number("DHD_MOTION_FOCUS", "blur focus", wrap(blur_focus(), amount, 50, 150));
-    else if (row == 2) save_number("DHD_VIGNETTE", "vignette", wrap(vignette(), amount, 0, 200));
+    else if (row == 2) save_number("DHD_SATURATION", "saturation", wrap(saturation(), amount, 0, 200));
+    else if (row == 3) save_number("DHD_VIGNETTE", "vignette", wrap(vignette(), amount, 0, 200));
 }
 
 static const char *tr(const char *s) { return port_translate_text(s); }
 
-static const char *const hints[3] = {
+static const char *const hints[4] = {
     "Radial blur that grows with the bike's speed; the rider and side HUD stay sharp.",
     "Size of the sharp centre of the blur.",
+    "Saturation with speed; 100 % leaves it unchanged.",
     "Darkens the corners with speed, HUD included.",
 };
 
@@ -81,9 +84,9 @@ static void build(MenuPage *p)
 {
     snprintf(title_text, sizeof title_text, "%s", tr("EFFECTS"));
     p->title = title_text;
-    static const char *labels[3] = {"Motion blur:", "Sharp area:", "Vignette:"};
-    int values[3] = {motion_amount(), blur_focus(), vignette()};
-    for (int i = 0; i < 3; i++) {
+    static const char *labels[4] = {"Motion blur:", "Sharp area:", "Saturation:", "Vignette:"};
+    int values[4] = {motion_amount(), blur_focus(), saturation(), vignette()};
+    for (int i = 0; i < 4; i++) {
         snprintf(text, sizeof text, "%d%%", values[i]);
         menu_page_value(p, tr(labels[i]), text, 1);
     }
@@ -94,7 +97,7 @@ static void update(MenuPage *p, int cursor)
 {
     p->footer = NULL;
     p->hints = 1;
-    if (cursor >= 0 && cursor < 3) {
+    if (cursor >= 0 && cursor < 4) {
         snprintf(hint_text, sizeof hint_text, "%s", tr(hints[cursor]));
         p->hint = hint_text;
     } else {
@@ -104,7 +107,7 @@ static void update(MenuPage *p, int cursor)
 
 static void accept(MenuPage *p, int row)
 {
-    if (row == 3) { menu_page_cancel(p); return; }
+    if (row == 4) { menu_page_cancel(p); return; }
     adjust(row, 1);
     menu_page_sound(1);
     menu_page_rebuild_at(p, row);
@@ -113,13 +116,13 @@ static void accept(MenuPage *p, int row)
 static void left(MenuPage *p, int row)
 {
     (void)p;
-    if (row < 3) { adjust(row, -1); menu_page_sound(0); menu_page_rebuild_at(&page, row); }
+    if (row < 4) { adjust(row, -1); menu_page_sound(0); menu_page_rebuild_at(&page, row); }
 }
 
 static void right(MenuPage *p, int row)
 {
     (void)p;
-    if (row < 3) { adjust(row, 1); menu_page_sound(1); menu_page_rebuild_at(&page, row); }
+    if (row < 4) { adjust(row, 1); menu_page_sound(1); menu_page_rebuild_at(&page, row); }
 }
 
 static void back(MenuPage *p) { menu_page_cancel(p); }

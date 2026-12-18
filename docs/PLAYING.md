@@ -39,7 +39,7 @@ What works today:
 - **A sharp font**: the game's text is drawn with clean edges at any resolution, made in memory
   from the font on your disc (REVIVED SETTINGS > Font: Sharp or Original).
 - **Optional image effects**: speed-based radial motion blur that keeps the rider and side HUD sharp,
-  and a smooth vignette that grows with the bike's speed, under
+  a speed-linked saturation and a smooth vignette that grows with the bike's speed, under
   REVIVED SETTINGS > Graphics > Effects.
 - **Texture packs**: replacement packs made for PCSX2 (PNG files named by PCSX2's texture hash)
   work unchanged with the native renderer (see [Texture packs](#texture-packs)).
@@ -351,6 +351,7 @@ first start. The REVIVED SETTINGS page writes most of them for you.
 | `font` | `sharp` | `original` draws the game's font as the PS2 does |
 | `DHD_MOTION_BLUR` | `140` | radial blur strength, 0–200 % |
 | `DHD_MOTION_FOCUS` | `100` | sharp centre of the blur, 50–150 % |
+| `DHD_SATURATION` | `100` | saturation with speed, 0–200 %; 100 % leaves it unchanged |
 | `DHD_VIGNETTE` | `70` | vignette, 0–200 %; it grows smoothly with the bike's speed and covers the whole picture, HUD included |
 | `vsync` | `1` | `1` shows each picture without tearing, `0` sends it at once (may tear) |
 | `perf_counter` | `0` | `1` shows FPS & Ping: frames a second and, online, `N MS PING` (the round trip to the room's server); in a race `RIDERS N MS`, how old the other riders' positions are when they arrive |

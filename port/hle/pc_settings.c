@@ -343,7 +343,7 @@ static void page_update(MenuPage *p, int cursor)  /* the hint for the row (the l
 {
     if (screen == CONTROLS) { controls_settings_update(p, cursor); return; }
     if (screen) { touch_settings_update(p, screen, cursor); return; }
-    if (cursor == effects_row) { p->hint = port_translate_text("Motion blur and vignette"); return; }
+    if (cursor == effects_row) { p->hint = port_translate_text("Motion blur, saturation and vignette"); return; }
     if (cursor == mouse_row) { p->hint = port_translate_text("Mouse steering and buttons"); return; }
     if (cursor == language_row) { p->hint = port_translate_text("Language of the game's text"); return; }
     unsigned held = 0;
