@@ -185,7 +185,7 @@ static int motion_ram_pointer(uint32_t p)
 }
 static void motion_blur_field(void)
 {
-    float amount = effect_percent("DHD_MOTION_BLUR", 70, 0, 200) / 100.0f;
+    float amount = effect_percent("DHD_MOTION_BLUR", 140, 0, 200) / 100.0f;
     float focus = effect_percent("DHD_MOTION_FOCUS", 100, 50, 150) / 100.0f;
     float sharpen = effect_percent("DHD_SHARPEN", 0, 0, 100) / 100.0f * 0.8f;
     float bloom = effect_percent("DHD_BLOOM", 0, 0, 100) / 100.0f;

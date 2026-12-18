@@ -12,11 +12,13 @@
 
 static MenuPage page;
 static int count;
+static char title_text[32];
 static char row_text[MENU_PAGE_ROWS][64];
 
 static void build(MenuPage *p)
 {
-    p->title = port_translate_text("LANGUAGE");
+    snprintf(title_text, sizeof title_text, "%s", port_translate_text("LANGUAGE"));
+    p->title = title_text;
     count = host_service_language_count();
     if (count > MENU_PAGE_ROWS - 1) count = MENU_PAGE_ROWS - 1;
     int current = host_service_language_current();
@@ -47,7 +49,8 @@ static void update(MenuPage *p, int cursor) { (void)cursor; p->footer = NULL; }
 
 void port_language_menu(void)
 {
-    page.title = "LANGUAGE";
+    snprintf(title_text, sizeof title_text, "%s", "LANGUAGE");
+    page.title = title_text;
     page.build = build;
     page.update = update;
     page.accept = accept;

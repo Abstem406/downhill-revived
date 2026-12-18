@@ -9,6 +9,7 @@
 
 static MenuPage page;
 static char text[8];
+static char title_text[32];
 
 static int same_ci(const char *a, const char *b)
 {
@@ -47,7 +48,7 @@ static void set_percent(const char *name, const char *label, int value, int lo, 
     hle_log("effects: %s %d%%\n", label, value);
 }
 
-static int motion_amount(void) { return env_percent("DHD_MOTION_BLUR", 70, 0, 200); }
+static int motion_amount(void) { return env_percent("DHD_MOTION_BLUR", 140, 0, 200); }
 static int blur_focus(void) { return env_percent("DHD_MOTION_FOCUS", 100, 50, 150); }
 static int sharpen_amount(void) { return env_percent("DHD_SHARPEN", 0, 0, 100); }
 static int bloom_amount(void) { return env_percent("DHD_BLOOM", 0, 0, 100); }
@@ -64,7 +65,8 @@ static const char *tr(const char *s) { return port_translate_text(s); }
 
 static void build(MenuPage *p)
 {
-    p->title = tr("EFFECTS");
+    snprintf(title_text, sizeof title_text, "%s", tr("EFFECTS"));
+    p->title = title_text;
     static const char *labels[5] = {"Motion blur:", "Sharp area:", "Sharpen:", "Bloom:", "< Back"};
     int values[4] = {motion_amount(), blur_focus(), sharpen_amount(), bloom_amount()};
     for (int i = 0; i < 4; i++) {
@@ -104,7 +106,8 @@ static void back(MenuPage *p) { menu_page_cancel(p); }
 
 void port_effects_menu(void)
 {
-    page.title = "EFFECTS";
+    snprintf(title_text, sizeof title_text, "%s", "EFFECTS");
+    page.title = title_text;
     page.build = build;
     page.update = update;
     page.accept = accept;

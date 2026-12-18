@@ -9,6 +9,7 @@
 
 static MenuPage page;
 static char value[16];
+static char title_text[32];
 
 static int env_bool(const char *name, int fallback)
 {
@@ -28,7 +29,8 @@ static const char *on_off(int on) { return port_translate_text(on ? "ON" : "OFF"
 
 static void build(MenuPage *p)
 {
-    p->title = port_translate_text("MOUSE");
+    snprintf(title_text, sizeof title_text, "%s", port_translate_text("MOUSE"));
+    p->title = title_text;
     menu_page_value(p, port_translate_text("Mouse steering:"), on_off(env_bool("DHD_MOUSE_STEER", 0)), 1);
     snprintf(value, sizeof value, "%d", atoi(host_getenv("DHD_MOUSE_SENS")) ? atoi(host_getenv("DHD_MOUSE_SENS")) : 5);
     menu_page_value(p, port_translate_text("Sensitivity:"), value, 1);
@@ -75,7 +77,8 @@ static void back(MenuPage *p) { menu_page_cancel(p); }
 
 void port_mouse_menu(void)
 {
-    page.title = "MOUSE";
+    snprintf(title_text, sizeof title_text, "%s", "MOUSE");
+    page.title = title_text;
     page.build = build;
     page.update = update;
     page.accept = accept;

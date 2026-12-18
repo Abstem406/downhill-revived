@@ -31,7 +31,7 @@ En `OPTIONS` → `PC SETTINGS` → `GRAPHICS` → `EFECTOS` hay cuatro ajustes q
 
 | Ajuste | Rango | Qué hace |
 |---|---|---|
-| `DESENFOQUE DE MOVIMIENTO` | 0–200 % | Intensidad del desenfoque radial por velocidad (70 % por defecto). |
+| `DESENFOQUE DE MOVIMIENTO` | 0–200 % | Intensidad del desenfoque radial por velocidad (140 % por defecto). |
 | `ZONA NÍTIDA` | 50–150 % | Tamaño del centro que queda limpio; más alto = más zona nítida. |
 | `NITIDEZ` | 0–100 % | Realce de bordes (unsharp mask); 0 = desactivado. |
 | `BRILLO` | 0–100 % | Resplandor sobre luces y efectos brillantes (sol, chispas, lens flares). |
