@@ -37,7 +37,7 @@ En `OPCIONES` → `REVIVED SETTINGS` → `GRÁFICOS` → `EFECTOS` están todos 
 
 El desenfoque y la viñeta solo dependen de la velocidad real de la bici: girar la cámara con las
 teclas de dirección no los cambia. La viñeta crece de forma suave con la velocidad, desaparece
-cuando la bici está parada y oscurece toda la pantalla, incluido el HUD. El piloto y el HUD se mantienen nítidos: el desenfoque no los toca; la viñeta sí oscurece sus esquinas.
+cuando la bici está parada y oscurece toda la pantalla, incluido el HUD. El piloto y el HUD lateral se mantienen nítidos: el desenfoque no los toca. La parte superior y el resto de la pantalla sí reciben el desenfoque; la viñeta oscurece toda la pantalla, HUD incluido.
 
 ## Preset WASD + ratón (el que está activo)
 

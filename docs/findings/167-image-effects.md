@@ -33,8 +33,8 @@ the HUD.
   blur amount; setting the blur to 0 % does not turn the vignette off. The shader uses
   `smoothstep(0.0, 0.03, vignette_speed)`, so the change is gradual and there is no vignette when
   the bike is stopped.
-- **The blur keeps the HUD sharp; the vignette covers it.** The blur uses the left bar, the
-  right gauge and the top and bottom bands as a mask. The vignette deliberately applies to the
+- **The blur keeps the HUD sharp; the vignette covers it.** The blur uses the left bar and the
+  right gauge as a mask; the top and bottom of the picture blur. The vignette deliberately applies to the
   whole picture, HUD included, so no part of the screen is skipped.
 - **The blur is 8 samples.** Twelve samples cost more for a small visual gain; eight keeps the
   motion blur smooth at 60 fps.

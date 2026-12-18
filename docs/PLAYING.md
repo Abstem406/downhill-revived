@@ -38,7 +38,7 @@ What works today:
   unlocked while it is on. Your save isn't changed, so turning it off brings your own progress back.
 - **A sharp font**: the game's text is drawn with clean edges at any resolution, made in memory
   from the font on your disc (REVIVED SETTINGS > Font: Sharp or Original).
-- **Optional image effects**: speed-based radial motion blur that keeps the rider and HUD sharp,
+- **Optional image effects**: speed-based radial motion blur that keeps the rider and side HUD sharp,
   and a smooth vignette that grows with the bike's speed, under
   REVIVED SETTINGS > Graphics > Effects.
 - **Texture packs**: replacement packs made for PCSX2 (PNG files named by PCSX2's texture hash)

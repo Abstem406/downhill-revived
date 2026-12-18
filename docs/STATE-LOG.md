@@ -8,7 +8,7 @@ Add an entry when a lane merges: date, finding, one paragraph. Do not copy value
 code (versions, MIN_VERSION, defaults): name the file instead.
 
 2026-11-07 (finding 167): 0.7.13 keeps two optional effects in the present pass: the speed-based
-radial motion blur (with its sharp centre and the rider/HUD masks) and a smooth vignette that
+radial motion blur (with its sharp centre and the rider/side-HUD masks) and a smooth vignette that
 grows with the bike's speed. The first block (FXAA, colour grading, saturation/contrast,
 debanding, bloom, sun rays, the weather overlay and the dynamic colour) was removed after the
 owner found the cost too high; the `EFFECTS` page now has three rows (motion blur 0–200 %,

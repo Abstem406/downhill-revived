@@ -625,12 +625,10 @@ fn present_pixel(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f3
     let vignette_speed = present.post3.w;
     let speed01 = smoothstep(0.0, 0.03, vignette_speed);
     let centre = vec2<f32>(0.5, 0.52);
-    // The HUD: the left bar, the right gauge and the top and bottom bands stay clear.
+    // The blur keeps the left bar and the right gauge clear; the rest of the picture blurs.
     let left_bar = (1.0 - smoothstep(0.16, 0.22, uv.x)) * smoothstep(0.35, 0.45, uv.y);
     let right_gauge = smoothstep(0.72, 0.80, uv.x) * smoothstep(0.55, 0.65, uv.y);
-    let top_bar = 1.0 - smoothstep(0.14, 0.22, uv.y);
-    let bottom_bar = smoothstep(0.86, 0.92, uv.y);
-    let hud = max(max(left_bar, right_gauge), max(top_bar, bottom_bar));
+    let hud = max(left_bar, right_gauge);
     var colour: vec3<f32>;
     if (speed > 0.0) {
         let rel = uv - centre;

@@ -72,7 +72,7 @@ static void adjust(int row, int step)
 static const char *tr(const char *s) { return port_translate_text(s); }
 
 static const char *const hints[3] = {
-    "Radial blur that grows with the bike's speed; the rider and HUD stay sharp.",
+    "Radial blur that grows with the bike's speed; the rider and side HUD stay sharp.",
     "Size of the sharp centre of the blur.",
     "Darkens the corners with speed, HUD included.",
 };

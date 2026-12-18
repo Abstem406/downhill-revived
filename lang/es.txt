@@ -849,3 +849,4 @@ EFFECTS  VOLUME	EFECTOS
  VOLUME:	:
 VOLUME:	:
 Darkens the corners with speed, HUD included.	Oscurece las esquinas con la velocidad, incluido el HUD.
+Radial blur that grows with the bike's speed; the rider and side HUD stay sharp.	Desenfoque radial según la velocidad.
