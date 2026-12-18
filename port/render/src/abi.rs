@@ -331,6 +331,8 @@ pub struct DhdrPresentRect {
     pub post: [f32; 4],
     /// FXAA 0/1/2, sun rays 0/1/2, colour preset, reserved.
     pub post2: [f32; 4],
+    /// Dynamic 0/1, weather 0/1/2, weather strength, time (seconds).
+    pub post3: [f32; 4],
 }
 
 // ---------------- function signatures ----------------
@@ -462,7 +464,7 @@ layout!(DhdrPictureResult, size 80, align 8, {
     shown @ 0, display_width @ 4, display_height @ 8, pad @ 12, draws @ 16, self_copies @ 24,
     self_copy_px @ 32, copies @ 40, copy_px @ 48, imports @ 56, import_px @ 64, two_pass_draws @ 72,
 });
-layout!(DhdrPresentRect, size 96, align 4, {
+layout!(DhdrPresentRect, size 112, align 4, {
     rect @ 0, cut @ 16, window_w @ 32, window_h @ 36, resize @ 40, fill @ 44,
-    sharpen @ 48, focus @ 52, speed @ 56, bloom @ 60, post @ 64, post2 @ 80,
+    sharpen @ 48, focus @ 52, speed @ 56, bloom @ 60, post @ 64, post2 @ 80, post3 @ 96,
 });

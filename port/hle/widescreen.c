@@ -192,16 +192,47 @@ static int effect_choice(const char *name, int fallback, int max)
     int n = atoi(v);
     return n < 0 ? 0 : n > max ? max : n;
 }
+/* The game's weather (func_001D4E80's D_004C26C0): the strongest player's score and kind,
+   0 none, 1 rain, 2 snow, only while riding in a race's running phases. */
+static void weather_state(float *kind, float *strength)
+{
+    *kind = 0;
+    *strength = 0;
+    if (effect_choice("DHD_WEATHER", 1, 1) <= 0) return;
+    const char *test = getenv("DHD_WEATHER_TEST");
+    if (test && *test) {
+        *kind = (float)(atoi(test) == 2 ? 2 : 1);
+        *strength = 1.0f;
+        return;
+    }
+    int riding = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x29E290) != 0;
+    int phase = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x43F348);
+    if (!riding || phase < 2 || phase > 3) return;
+    if (*(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x4B29BC) == 0) return;
+    const volatile float *score = (const volatile float *)(uintptr_t)(PS2_RAM_BASE + 0x4C26C0 + 0xD0);
+    const volatile int *kinds = (const volatile int *)(uintptr_t)(PS2_RAM_BASE + 0x4C26C0 + 0xE0);
+    float best = 0;
+    int k = 0;
+    for (int i = 0; i < 4; i++)
+        if (score[i] > best) { best = score[i]; k = kinds[i]; }
+    if (best <= 0) return;
+    *strength = best > 1.0f ? 1.0f : best;
+    *kind = (float)(k == 2 ? 2 : 1);
+}
 static void post_effects(float speed)
 {
     float saturation = effect_percent("DHD_SATURATION", 100, 50, 150) / 100.0f;
     float contrast = effect_percent("DHD_CONTRAST", 100, 50, 150) / 100.0f;
-    float vignette = effect_percent("DHD_VIGNETTE", 0, 0, 100) / 100.0f;
-    float deband = (float)effect_choice("DHD_DEBAND", 0, 1);
-    float fxaa = (float)effect_choice("DHD_FXAA", 0, 2);
-    float sunrays = (float)effect_choice("DHD_SUNRAYS", 0, 2);
+    float vignette = effect_percent("DHD_VIGNETTE", 35, 0, 100) / 100.0f;
+    float deband = (float)effect_choice("DHD_DEBAND", 1, 1);
+    float fxaa = (float)effect_choice("DHD_FXAA", 2, 2);
+    float sunrays = (float)effect_choice("DHD_SUNRAYS", 1, 2);
     float colour = (float)effect_choice("DHD_COLOR", 0, 2);
+    float dynamic = (float)effect_choice("DHD_DYNAMIC", 1, 1);
+    float weather, weather_strength;
+    weather_state(&weather, &weather_strength);
     host_service_post(saturation, contrast, vignette, deband, fxaa, sunrays, colour);
+    host_service_post2(dynamic, weather, weather_strength, (float)host_wall_seconds());
     (void)speed;
 }
 
@@ -215,7 +246,7 @@ static void motion_blur_field(void)
     float amount = effect_percent("DHD_MOTION_BLUR", 140, 0, 200) / 100.0f;
     float focus = effect_percent("DHD_MOTION_FOCUS", 100, 50, 150) / 100.0f;
     float sharpen = effect_percent("DHD_SHARPEN", 0, 0, 100) / 100.0f * 0.8f;
-    float bloom = effect_percent("DHD_BLOOM", 0, 0, 100) / 100.0f;
+    float bloom = effect_percent("DHD_BLOOM", 30, 0, 100) / 100.0f;
     int riding = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x29E290) != 0;
     int phase = *(volatile int32_t *)(uintptr_t)(PS2_RAM_BASE + 0x43F348);
     /* The race's running phases only: the countdown, the flyby, the results and the pause keep

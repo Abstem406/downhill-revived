@@ -48,7 +48,7 @@
     S(DhdrPresentRect) F(DhdrPresentRect, rect) F(DhdrPresentRect, cut) F(DhdrPresentRect, window_w) \
         F(DhdrPresentRect, window_h) F(DhdrPresentRect, resize) F(DhdrPresentRect, fill) \
         F(DhdrPresentRect, sharpen) F(DhdrPresentRect, focus) F(DhdrPresentRect, speed) F(DhdrPresentRect, bloom) \
-        F(DhdrPresentRect, post) F(DhdrPresentRect, post2) \
+        F(DhdrPresentRect, post) F(DhdrPresentRect, post2) F(DhdrPresentRect, post3) \
     C(DHDR_ABI_VERSION) \
     C(DHDR_DEV_VULKAN) C(DHDR_DEV_FXC) C(DHDR_DEV_DEBUG) C(DHDR_DEV_VALIDATION) C(DHDR_DEV_FALLBACK) \
     C(DHDR_DEV_NO_DUAL_SOURCE) \

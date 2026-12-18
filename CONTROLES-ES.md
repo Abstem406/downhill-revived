@@ -34,18 +34,21 @@ En `OPCIONES` → `REVIVED SETTINGS` → `GRÁFICOS` → `EFECTOS` están todos 
 | `DESENFOQUE DE MOVIMIENTO` | 0–200 % | Desenfoque radial por velocidad (140 % por defecto). |
 | `ZONA NÍTIDA` | 50–150 % | Tamaño del centro que queda limpio. |
 | `NITIDEZ` | 0–100 % | Realce de bordes; 0 = desactivado. |
-| `BRILLO` | 0–100 % | Resplandor sobre sol, chispas, lens flares y sangre. |
-| `SUAVIZADO DE BORDES` | Off / Bajo / Alto | FXAA para vallas, árboles, chispas y textos. |
+| `BLOOM` | 0–100 % | Resplandor sobre sol, chispas, luces y sangre (30 % por defecto). |
+| `SUAVIZADO DE BORDES` | Off / Bajo / Alto | FXAA para vallas, árboles, chispas y textos (Alto por defecto). |
 | `COLOR` | Natural / Vívido / Cine | Corrección de color por preset. |
 | `SATURACIÓN` | 50–150 % | Saturación del color. |
 | `CONTRASTE` | 50–150 % | Contraste del color. |
-| `VIÑETA` | 0–100 % | Oscurece los bordes; crece suavemente con la velocidad y respeta el HUD. |
-| `RAYOS DE SOL` | Off / Bajo / Alto | Rayos de luz desde la zona más brillante del cielo. |
-| `ANTIBANDAS` | Off / On | Dithering para quitar bandas en cielos y sombras. |
+| `VIÑETA` | 0–100 % | Oscurece las esquinas; crece con la velocidad y respeta el HUD (35 % por defecto). |
+| `RAYOS DE SOL` | Off / Bajo / Alto | Rayos de luz desde el sol cuando está en pantalla (Bajo por defecto). |
+| `ANTIBANDAS` | Off / On | Dithering para quitar bandas en cielos y sombras (On por defecto). |
+| `DINÁMICO` | Off / On | Saturación y contraste también crecen con la velocidad (On por defecto); Off los deja estáticos. |
+| `CLIMA` | Off / On | Lluvia o nieve en pantalla cuando el circuito tiene clima activo (On por defecto). |
 
-El desenfoque solo depende de la velocidad real de la bici: girar la cámara con las teclas
-de dirección no lo cambia. El piloto, el HUD, los menús y la pausa se mantienen nítidos.
-La nitidez y el brillo también se aplican en menús.
+El desenfoque, la viñeta y, con `DINÁMICO`, la saturación y el contraste dependen de la velocidad
+real de la bici: girar la cámara con las teclas de dirección no los cambia. El piloto, el HUD, los
+menús y la pausa se mantienen nítidos. La nitidez, el color y el bloom también se aplican en menús.
+La línea de ayuda bajo la lista explica el efecto seleccionado.
 
 ## Preset WASD + ratón (el que está activo)
 

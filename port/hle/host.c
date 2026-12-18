@@ -1949,6 +1949,7 @@ void host_service_language_set(int index) { lang_language_select(index); }
 
 volatile float host_post_saturation = 1.0f, host_post_contrast = 1.0f, host_post_vignette;
 volatile float host_post_deband, host_post_fxaa, host_post_sunrays, host_post_colour;
+volatile float host_post_dynamic = 1.0f, host_post_weather, host_post_weather_strength, host_post_time;
 void host_service_post(float saturation, float contrast, float vignette, float deband,
                        float fxaa, float sunrays, float colour_preset)
 {
@@ -1959,4 +1960,11 @@ void host_service_post(float saturation, float contrast, float vignette, float d
     host_post_fxaa = fxaa;
     host_post_sunrays = sunrays;
     host_post_colour = colour_preset;
+}
+void host_service_post2(float dynamic, float weather, float weather_strength, float time)
+{
+    host_post_dynamic = dynamic;
+    host_post_weather = weather;
+    host_post_weather_strength = weather_strength;
+    host_post_time = time;
 }

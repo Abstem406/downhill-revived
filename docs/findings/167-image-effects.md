@@ -44,32 +44,37 @@ touched.
   reused by the vignette and the blur, so the HUD and the character stay clean.
 - **FXAA is a light edge-aware blend.** The shader compares the luma of the centre and its four
   neighbours and blends only when the edge is strong; High uses a larger mix.
-- **Defaults.** FXAA High and debanding On; colour Natural, saturation/contrast 100 %, vignette,
-  sun rays, bloom and sharpening Off; motion blur 140 %.
+- **Defaults.** FXAA High, debanding On, bloom 30 %, vignette 35 %, sun rays Low, dynamic
+  saturation/contrast On and the weather overlay On; colour Natural, saturation/contrast 100 %,
+  sharpening Off; motion blur 140 %.
 
 ## Surprises
 
 - The extra ABI fields and the larger shader cost little: with the defaults the RTX 3050 at
-  2560×1440 and 5× internal resolution stays at 60 fps with ~2.9 ms of GPU; with every effect at
-  its highest setting it is still 60 fps at ~3.8 ms.
+  2560×1440 and 5× internal resolution stays at 60 fps with ~3.9 ms of GPU; with every effect at
+  its highest setting, including the rain overlay, it is still 60 fps at ~4.0 ms.
 - The automated `timeout` runs can end with a native-thread SIGSEGV or a glibc heap error during
   process teardown. The same happens with the 0.7.12 binary; it is the existing shutdown race
   between `exit(0)` and the still-running render thread, not an effect regression.
 
 ## Result
 
-`DhdrPresentRect` is 96 bytes. `post` carries saturation, contrast, vignette and deband; `post2`
-carries FXAA, sun rays and the colour preset. `host_service_post` publishes the values and
-`native_present_draw` fills the uniform. `port/hle/effects_menu.c` is the `EFFECTS` page under
-REVIVED SETTINGS > Graphics; every row is optional and saved to `dhd.ini`.
+`DhdrPresentRect` is 112 bytes. `post` carries saturation, contrast, vignette and deband; `post2`
+carries FXAA, sun rays and the colour preset; `post3` carries the dynamic flag, the weather kind
+and strength and the animation time. `host_service_post` and `host_service_post2` publish the
+values and `native_present_draw` fills the uniform. `port/hle/effects_menu.c` is the `EFFECTS` page
+under REVIVED SETTINGS > Graphics; every row is optional, has a one-line hint and is saved to
+`dhd.ini`. `weather_state` reads the game's `D_004C26C0` weather (rain or snow) so the overlay only
+appears on weather tracks; `DHD_WEATHER_TEST=1|2` forces it for tests.
 
 Measured on the RTX 3050 test machine, 2560×1440 window, 5× internal picture, 60 fps cap:
 
 | Setting | GPU ms/frame |
 |---|---|
-| Defaults (FXAA High, debanding On) | ~2.9 |
-| All effects at their highest | ~3.8 |
+| Defaults (FXAA High, debanding On, bloom 30 %, vignette 35 %, sun rays Low) | ~3.9 |
+| All effects at their highest (plus the rain overlay) | ~4.0 |
 
-The online protocol did not change, so `MIN_VERSION` in `online/server/wrangler.jsonc` stays at
-0.7.12 and 0.7.13 can race with 0.7.12. The Windows packages now include `SDL3.dll`, and the
-nested `lang/lang` copy that earlier packages carried was removed.
+The release also merges the official v0.7.13 online protocol 4, so `MIN_VERSION` in
+`online/server/wrangler.jsonc` is 0.7.13 and a 0.7.13 room is accepted by the official server.
+The Windows packages now include `SDL3.dll`, and the nested `lang/lang` copy that earlier packages
+carried was removed.

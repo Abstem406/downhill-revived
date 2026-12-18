@@ -54,16 +54,16 @@ impl SkeletonDisplay for Display {}
 
 /// The present uniform (C: present_uniform, present_uniform_group).
 struct Uniform {
-    /// native.wgsl's `Present`: rect, cover, source, effects, post, post2 (96 bytes used of 256; uniform, copy dst).
+    /// native.wgsl's `Present`: rect, cover, source, effects, post, post2, post3 (112 bytes used of 256; uniform, copy dst).
     buffer: wgpu::Buffer,
-    /// On `init.rs`'s uniform layout, 96 bytes at dynamic offset 0.
+    /// On `init.rs`'s uniform layout, 112 bytes at dynamic offset 0.
     group: wgpu::BindGroup,
     /// The bytes last written to `buffer` (None: nothing yet); the same rectangles are not written
     /// again.
     written: Option<[u8; UNIFORM_BYTES]>,
 }
 
-const UNIFORM_BYTES: usize = 96;
+const UNIFORM_BYTES: usize = 112;
 
 /// The fill's small texture, texels (native.wgsl FILL_SIZE).
 const FILL_SIZE: (u32, u32) = (64, 48);
@@ -155,9 +155,10 @@ fn scissor(cut: [i32; 4], w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
 }
 
 /// native.wgsl's `Present` (rect, cover, source; each x, y, width, height), effects
-/// (sharpen, focus, speed, bloom), post (saturation, contrast, vignette, deband) and post2
-/// (fxaa, sun rays, colour preset, reserved), little-endian f32.
-fn uniform_bytes(rects: [[f32; 4]; 6]) -> [u8; UNIFORM_BYTES] {
+/// (sharpen, focus, speed, bloom), post (saturation, contrast, vignette, deband), post2
+/// (fxaa, sun rays, colour preset, reserved) and post3 (dynamic, weather, strength, time),
+/// little-endian f32.
+fn uniform_bytes(rects: [[f32; 4]; 7]) -> [u8; UNIFORM_BYTES] {
     let mut bytes = [0u8; UNIFORM_BYTES];
     for (i, v) in rects.iter().flatten().enumerate() {
         bytes[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
@@ -265,7 +266,7 @@ impl Native {
         }
         let group = &p.group.as_ref().expect("present bind group").1;
         let (cover, source) = if fill { fill_rects(r.rect, r.cut, w, h) } else { ([0.0; 4], [0.0; 4]) };
-        let bytes = uniform_bytes([r.rect, cover, source, [r.sharpen, r.focus, r.speed, r.bloom], r.post, r.post2]);
+        let bytes = uniform_bytes([r.rect, cover, source, [r.sharpen, r.focus, r.speed, r.bloom], r.post, r.post2, r.post3]);
         if uniform.written != Some(bytes) {
             gpu.queue.write_buffer(&uniform.buffer, 0, &bytes);
             uniform.written = Some(bytes);
