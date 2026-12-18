@@ -279,3 +279,6 @@ void mouse_ride_merge(HostPad *out, int riding, double now);
 /* effects_menu.c / mouse_menu.c: pages of the PC settings */
 void port_effects_menu(void);
 void port_mouse_menu(void);
+
+/* trick_help.c: the pause menu's TRICK LIST with controls and every trick. */
+void port_trick_help(void);

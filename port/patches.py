@@ -970,3 +970,12 @@ PATCHES['unsorted/001EB1D8.cpp'] = PATCHES.get('unsorted/001EB1D8.cpp', []) + [
     ('text', 'extern void func_001F5398__n42(int,int,int,int,int,char *,int) asm("func_001F5398");', 'extern void func_001F5398__n42(int,int,int,int,int,char *,int) asm("func_001F5398");\nstatic inline void port_f5398__n42(int a0, int a1, int a2, int a3, int a4, char * a5, int a6) { func_001F5398__n42(a0, a1, a2, a3, a4, (char *)port_translate_text((const char *)a5), a6); }\n'),
     ('text', 'extern void func_001F5398__c18(int,int,int,int,int,char *,int) asm("func_001F5398"),func_001F5EE8__c18(int,int,int,int,int,char *,int) asm("func_001F5EE8");', 'extern void func_001F5398__c18(int,int,int,int,int,char *,int) asm("func_001F5398"),func_001F5EE8__c18(int,int,int,int,int,char *,int) asm("func_001F5EE8");\nstatic inline void port_f5398__c18(int a0, int a1, int a2, int a3, int a4, char * a5, int a6) { func_001F5398__c18(a0, a1, a2, a3, a4, (char *)port_translate_text((const char *)a5), a6); }\n'),
 ]
+
+# The pause menu's TRICK LIST row (0x22) opens the port's page: the trick controls and every
+# trick, labelled for the keyboard or the connected pad.
+PATCHES['unsorted/0015E448.cpp'] = PATCHES.get('unsorted/0015E448.cpp', []) + [
+    ('text', 'extern void func_0015E6E0(Screen *);',
+     'extern void func_0015E6E0(Screen *);\nextern "C" void port_trick_help(void);'),
+    ('text', '  if (obj->slots[index].Is(0x22)) { func_00190660(&D_003F52D0,&D_00388990); return; }',
+     '  if (obj->slots[index].Is(0x22)) { port_trick_help(); return; }'),
+]
