@@ -11,6 +11,7 @@
 static MenuPage page;
 static char text[8];
 static char title_text[32];
+static char hint_text[160];
 
 static int same_ci(const char *a, const char *b)
 {
@@ -161,7 +162,12 @@ static void update(MenuPage *p, int cursor)
 {
     p->footer = NULL;
     p->hints = 1;
-    p->hint = cursor >= 0 && cursor < 13 ? tr(hints[cursor]) : NULL;
+    if (cursor >= 0 && cursor < 13) {
+        snprintf(hint_text, sizeof hint_text, "%s", tr(hints[cursor]));
+        p->hint = hint_text;
+    } else {
+        p->hint = NULL;
+    }
 }
 
 static void accept(MenuPage *p, int row)
